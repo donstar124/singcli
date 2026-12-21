@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 4.4)
 project(demo C)
 
-set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_STANDARD 23)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 
 add_executable(demo src/main.c)
