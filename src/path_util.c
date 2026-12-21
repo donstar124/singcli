@@ -2,7 +2,7 @@
 #include <stdlib.h>
 #include <stdio.h>
 
-int json_config_file_path(char *out, size_t max_length) {
+int sing_box_path(char *out, size_t max_length) {
 
     char *base = getenv("XDG_CONFIG_HOME");
     char *relative_path = "/singcli/current.json";
