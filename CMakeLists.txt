@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 4.4)
 project(demo C)
 
 set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_STANDARD_REQUIRED ON)
 
 add_executable(demo src/main.c)
 target_include_directories(demo PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
