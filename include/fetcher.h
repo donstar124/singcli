@@ -1,0 +1,4 @@
+#ifndef DEMO_FETCHER_H
+#define DEMO_FETCHER_H
+
+#endif //DEMO_FETCHER_H
