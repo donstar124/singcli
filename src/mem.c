@@ -101,10 +101,10 @@ int buffer_append(Buffer *buf, const unsigned char *data, const size_t len) {
         return -1;
     }
 
-    const size_t needed = buf->size + len;
-    if (needed > BUFFER_MAX_CAPACITY) {
+    if (len > BUFFER_MAX_CAPACITY || buf->size > BUFFER_MAX_CAPACITY - len) {
         return -1;
     }
+    const size_t needed = buf->size + len;
 
     if (buffer_extend(buf, needed) != 0) {
         return -1;
@@ -159,12 +159,12 @@ int buffer_insert(Buffer *buf, size_t index, const unsigned char *data, const si
 }
 
 // 获取缓冲区内容
-char *buffer_get(const Buffer *buf, size_t index, size_t len) {
+char *buffer_get(const Buffer *buf, const size_t index, const size_t len) {
     if (buf == nullptr || buf->data == nullptr) {
         return nullptr;
     }
 
-    if (index + len > buf->size) {
+    if (index > buf->size || len > buf->size - index) {
         return nullptr;
     }
 
@@ -182,11 +182,16 @@ char *buffer_get(const Buffer *buf, size_t index, size_t len) {
 
 // 缓冲区收缩
 int buffer_shrink(Buffer *buf) {
-    assert(buf != nullptr);
+
+    if (buf == nullptr) {
+        return -1;
+    }
+
     unsigned char *temp_buf = realloc(buf->data, buf->size);
     if (temp_buf == nullptr) {
         return -1;
     }
     buf->data = temp_buf;
+    buf->capacity = buf->size;
     return 0;
 }
