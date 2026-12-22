@@ -1,22 +1,21 @@
 #include "fetcher.h"
 #include <stdio.h>
-#include <stdlib.h>
 #include <curl/curl.h>
 
 int fetch_remote_sing_box_config(char *url) {
-    int status = EXIT_SUCCESS;
+    int status = 0;
 
     CURLcode res = curl_global_init(CURL_GLOBAL_DEFAULT);
     if (res != CURLE_OK) {
         fprintf(stderr, "curl_global_init() failed: %s\n", curl_easy_strerror(res));
-        return EXIT_FAILURE;
+        return 1;
     }
 
     CURL *curl = curl_easy_init();
     if (curl == NULL) {
         fprintf(stderr, "Initialization failed.\n");
         curl_global_cleanup();
-        return EXIT_FAILURE;
+        return 1;
     }
 
     if (curl) {
@@ -28,7 +27,7 @@ int fetch_remote_sing_box_config(char *url) {
         res = curl_easy_perform(curl);
         if (res != CURLE_OK) {
             fprintf(stderr, "Request failed, %s\n", curl_easy_strerror(res));
-            status = EXIT_FAILURE;
+            status = 1;
         }
         curl_easy_cleanup(curl);
     }
