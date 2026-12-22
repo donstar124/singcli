@@ -1,6 +1,8 @@
 #ifndef DEMO_FETCHER_H
 #define DEMO_FETCHER_H
 
-int fetch_remote_sing_box_config(char *url);
+#include "mem.h"
+
+int fetch_remote_sing_box_config(const char *url, Buffer *buf);
 
 #endif //DEMO_FETCHER_H

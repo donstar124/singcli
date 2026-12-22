@@ -117,7 +117,7 @@ int buffer_append(Buffer *buf, const unsigned char *data, const size_t len) {
 }
 
 // 插入写入函数
-int buffer_insert(Buffer *buf, size_t index, const unsigned char *data, const size_t len) {
+int buffer_insert(Buffer *buf, const size_t index, const unsigned char *data, const size_t len) {
     if (buf == nullptr) {
         return -1;
     }
