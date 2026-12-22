@@ -180,8 +180,8 @@ char *buffer_get(const Buffer *buf, size_t index, size_t len) {
     return out;
 }
 
-// 缓冲区清理
-int buffer_clear(Buffer *buf) {
+// 缓冲区收缩
+int buffer_shrink(Buffer *buf) {
     assert(buf != nullptr);
     unsigned char *temp_buf = realloc(buf->data, buf->size);
     if (temp_buf == nullptr) {

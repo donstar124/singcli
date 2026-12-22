@@ -29,6 +29,6 @@ int buffer_insert(Buffer *buf, size_t index, const unsigned char *data, size_t l
 
 char *buffer_get(const Buffer *buf, size_t index, size_t len);
 
-int buffer_clear(Buffer *buf);
+int buffer_shrink(Buffer *buf);
 
 #endif //DEMO_MEM_H
