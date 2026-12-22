@@ -182,9 +182,19 @@ char *buffer_get(const Buffer *buf, const size_t index, const size_t len) {
 
 // 缓冲区收缩
 int buffer_shrink(Buffer *buf) {
-
     if (buf == nullptr) {
         return -1;
+    }
+
+    if (buf->size == buf->capacity) {
+        return 0;
+    }
+
+    if (buf->size == 0) {
+        free(buf->data);
+        buf->data = nullptr;
+        buf->capacity = 0;
+        return 0;
     }
 
     unsigned char *temp_buf = realloc(buf->data, buf->size);
