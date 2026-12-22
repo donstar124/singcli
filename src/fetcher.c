@@ -1,6 +1,8 @@
 #include "fetcher.h"
+#include <errno.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 #include <curl/curl.h>
 
 // libcurl 写入回调函数
@@ -66,4 +68,36 @@ int fetch_remote_sing_box_config(const char *url, Buffer *buf) {
     curl_easy_cleanup(curl);
     curl_global_cleanup();
     return status;
+}
+
+int fetch_local_sing_box_config(const char *path, Buffer *buf) {
+    if (path == nullptr || buf == nullptr) {
+        fprintf(stderr, "Invalid argument: path or buf is null.\n");
+        return 1;
+    }
+
+    FILE *fp = fopen(path, "rb");
+    if (fp == nullptr) {
+        fprintf(stderr, "Failed to open file %s: %s\n", path, strerror(errno));
+        return 1;
+    }
+
+    unsigned char chunk[4096];
+    size_t n;
+    while ((n = fread(chunk, 1, sizeof(chunk), fp)) > 0) {
+        if (buffer_append(buf, chunk, n) != 0) {
+            fprintf(stderr, "Failed to append file content to buffer.\n");
+            fclose(fp);
+            return 1;
+        }
+    }
+
+    if (ferror(fp)) {
+        fprintf(stderr, "Failed to read file %s: %s\n", path, strerror(errno));
+        fclose(fp);
+        return 1;
+    }
+
+    fclose(fp);
+    return 0;
 }
