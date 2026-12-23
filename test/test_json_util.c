@@ -228,6 +228,61 @@ static void test_check_sing_box_config_full_pipeline(void) {
     buffer_destroy(&ok);
 }
 
+/*
+ * 测试 remove_all_inbounds()：
+ * 验证清空已有 inbounds、无 inbounds 键时新增空数组 []、保留其他字段，以及非法参数/非对象根/语法错误保护。
+ */
+static void test_remove_all_inbounds(void) {
+    // 1. 正常清空已有多个 inbounds，同时保留 outbounds 等其他字段
+    Buffer cfg = make_buffer_from_str(
+        "{\"log\":{\"level\":\"info\"},"
+        "\"inbounds\":[{\"type\":\"mixed\",\"listen\":\"127.0.0.1\",\"listen_port\":7890},"
+        "{\"type\":\"socks\",\"listen\":\"127.0.0.1\",\"listen_port\":1080}],"
+        "\"outbounds\":[{\"type\":\"direct\",\"tag\":\"direct\"}]}");
+    TEST_ASSERT_EQ(remove_all_inbounds(&cfg, nullptr), JSON_OK);
+    // 清空后仍能通过 sing-box check，但 check_sing_box_config 会因 inbounds 为空拦截
+    TEST_ASSERT_EQ(validate_sing_box_config(&cfg, nullptr), JSON_OK);
+    TEST_ASSERT_EQ(check_sing_box_config(&cfg, nullptr), JSON_ERR_INVALID_STRUCTURE);
+
+    char *out_str = buffer_get(&cfg, 0, buffer_size(&cfg));
+    TEST_ASSERT(out_str != nullptr);
+    TEST_ASSERT(strstr(out_str, "\"inbounds\": []") != nullptr);
+    TEST_ASSERT(strstr(out_str, "\"direct\"") != nullptr);
+    TEST_ASSERT(strstr(out_str, "7890") == nullptr);
+    free(out_str);
+    buffer_destroy(&cfg);
+
+    // 2. 原配置不含 inbounds 键时，应新增 "inbounds": []
+    Buffer no_in = make_buffer_from_str("{\"outbounds\":[{\"type\":\"direct\",\"tag\":\"direct\"}]}");
+    TEST_ASSERT_EQ(remove_all_inbounds(&no_in, nullptr), JSON_OK);
+    out_str = buffer_get(&no_in, 0, buffer_size(&no_in));
+    TEST_ASSERT(out_str != nullptr);
+    TEST_ASSERT(strstr(out_str, "\"inbounds\": []") != nullptr);
+    free(out_str);
+    buffer_destroy(&no_in);
+
+    // 3. 错误路径：nullptr、空缓冲、非对象根、语法错误（失败时原缓冲不变）
+    TEST_ASSERT_EQ(remove_all_inbounds(nullptr, nullptr), JSON_ERR_NULL_POINTER);
+
+    Buffer empty = buffer_new(16);
+    TEST_ASSERT_EQ(remove_all_inbounds(&empty, nullptr), JSON_ERR_EMPTY);
+    buffer_destroy(&empty);
+
+    Buffer arr_root = make_buffer_from_str("[1, 2]");
+    TEST_ASSERT_EQ(remove_all_inbounds(&arr_root, nullptr), JSON_ERR_INVALID_STRUCTURE);
+    out_str = buffer_get(&arr_root, 0, buffer_size(&arr_root));
+    TEST_ASSERT_STR_EQ(out_str, "[1, 2]");
+    free(out_str);
+    buffer_destroy(&arr_root);
+
+    Buffer bad_json = make_buffer_from_str("{invalid");
+    TEST_ASSERT_EQ(remove_all_inbounds(&bad_json, nullptr), JSON_ERR_SYNTAX);
+    out_str = buffer_get(&bad_json, 0, buffer_size(&bad_json));
+    TEST_ASSERT_STR_EQ(out_str, "{invalid");
+    free(out_str);
+    buffer_destroy(&bad_json);
+}
+
 int main(void) {
     RUN_TEST(test_validate_json_syntax_invalid_and_empty);
     RUN_TEST(test_validate_json_syntax_valid_and_jsonc);
@@ -237,5 +292,6 @@ int main(void) {
     RUN_TEST(test_validate_sing_box_config_missing_binary);
     RUN_TEST(test_check_sing_box_config_structure_checks);
     RUN_TEST(test_check_sing_box_config_full_pipeline);
+    RUN_TEST(test_remove_all_inbounds);
     TEST_SUMMARY();
 }

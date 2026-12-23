@@ -18,6 +18,7 @@
 //     JSON_ERR_EXEC = -5,
 //     JSON_ERR_CHECK_FAILED = -6,
 //     JSON_ERR_INVALID_STRUCTURE = -7,
+//     JSON_ERR_BUFFER = -8,
 // } JsonStatus;
 
 /*
@@ -377,4 +378,83 @@ JsonStatus check_sing_box_config(const Buffer *config, Buffer *err_out) {
     // 结构检查通过后立即释放文档树，再交由 sing-box 做深度校验
     yyjson_doc_free(doc);
     return validate_sing_box_config(config, err_out);
+}
+
+/*
+ * 辅助函数：将可变 JSON 文档序列化为 2 空格缩进的标准 JSON 并安全写回 config。
+ * 先完成序列化与容量扩展再覆盖原缓冲区，确保失败时不破坏原 config 内容。
+ */
+static JsonStatus write_mut_doc_to_buffer(const yyjson_mut_doc *mut_doc, Buffer *config, Buffer *err_out) {
+    size_t out_len = 0;
+    yyjson_write_err write_err = {0};
+    char *json_str = yyjson_mut_write_opts(mut_doc, YYJSON_WRITE_PRETTY_TWO_SPACES, nullptr, &out_len, &write_err);
+    if (json_str == nullptr) {
+        char msg_buf[256];
+        const char *detail = (write_err.msg != nullptr) ? write_err.msg : "unknown write error";
+        const int written = snprintf(msg_buf, sizeof(msg_buf), "failed to serialize json: %s", detail);
+        if (written > 0) {
+            append_error_message(err_out, msg_buf);
+        }
+        return JSON_ERR_OUT_OF_MEMORY;
+    }
+
+    // 校验输出长度上限并提前扩容，保证失败时原 config 数据不受影响
+    if (out_len > BUFFER_MAX_CAPACITY) {
+        free(json_str);
+        append_error_message(err_out, "serialized json exceeds BUFFER_MAX_CAPACITY");
+        return JSON_ERR_BUFFER;
+    }
+
+    const BufferStatus ext_status = buffer_extend(config, out_len);
+    if (ext_status != BUF_OK) {
+        free(json_str);
+        append_error_message(err_out, "failed to extend target buffer for serialized json");
+        return (ext_status == BUF_ERR_OUT_OF_MEMORY) ? JSON_ERR_OUT_OF_MEMORY : JSON_ERR_BUFFER;
+    }
+
+    if (out_len > 0) {
+        memcpy(config->data, json_str, out_len);
+    }
+    config->size = out_len;
+    free(json_str);
+    return JSON_OK;
+}
+
+/*
+ * 移除 config 中的所有 inbounds，将顶层 "inbounds" 置为空数组 [] 并写回原缓冲区。
+ */
+JsonStatus remove_all_inbounds(Buffer *config, Buffer *err_out) {
+    yyjson_doc *doc = nullptr;
+    const JsonStatus parse_status = parse_json_doc(config, &doc, err_out);
+    if (parse_status != JSON_OK) {
+        return parse_status;
+    }
+
+    if (!yyjson_is_obj(yyjson_doc_get_root(doc))) {
+        append_error_message(err_out, "config root must be a json object");
+        yyjson_doc_free(doc);
+        return JSON_ERR_INVALID_STRUCTURE;
+    }
+
+    // 复制为可变文档后即可释放只读文档
+    yyjson_mut_doc *mut_doc = yyjson_doc_mut_copy(doc, nullptr);
+    yyjson_doc_free(doc);
+    if (mut_doc == nullptr) {
+        append_error_message(err_out, "failed to create mutable json document");
+        return JSON_ERR_OUT_OF_MEMORY;
+    }
+
+    yyjson_mut_val *root = yyjson_mut_doc_get_root(mut_doc);
+    yyjson_mut_val *key = yyjson_mut_str(mut_doc, "inbounds");
+    yyjson_mut_val *empty_arr = yyjson_mut_arr(mut_doc);
+    // yyjson_mut_obj_put 在键已存在时覆盖原值，不存在时自动新增该键
+    if (key == nullptr || empty_arr == nullptr || !yyjson_mut_obj_put(root, key, empty_arr)) {
+        append_error_message(err_out, "failed to set empty inbounds array");
+        yyjson_mut_doc_free(mut_doc);
+        return JSON_ERR_OUT_OF_MEMORY;
+    }
+
+    const JsonStatus write_status = write_mut_doc_to_buffer(mut_doc, config, err_out);
+    yyjson_mut_doc_free(mut_doc);
+    return write_status;
 }
