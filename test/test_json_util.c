@@ -1,0 +1,241 @@
+#include "json_util.h"
+#include "mem.h"
+#include "test_common.h"
+#include <stdlib.h>
+#include <string.h>
+
+/*
+ * 辅助函数：根据 C 字符串内容构造 Buffer，调用方负责调用 buffer_destroy()。
+ */
+static Buffer make_buffer_from_str(const char *s) {
+    const size_t len = strlen(s);
+    Buffer buf = buffer_new(len > 0 ? len : 16);
+    if (len > 0) {
+        (void) buffer_append(&buf, (const unsigned char *) s, len);
+    }
+    return buf;
+}
+
+/*
+ * 测试 validate_json_syntax() 的空指针与空输入处理：
+ * 验证 nullptr 返回 JSON_ERR_NULL_POINTER，空缓冲区和纯空白内容返回 JSON_ERR_EMPTY。
+ */
+static void test_validate_json_syntax_invalid_and_empty(void) {
+    Buffer err = buffer_new(64);
+    TEST_ASSERT_EQ(validate_json_syntax(nullptr, &err), JSON_ERR_NULL_POINTER);
+    TEST_ASSERT(buffer_size(&err) > 0);
+    buffer_destroy(&err);
+
+    TEST_ASSERT_EQ(validate_json_syntax(nullptr, nullptr), JSON_ERR_NULL_POINTER);
+
+    // 未写入数据的缓冲区与未分配 data 的空缓冲区均应返回 JSON_ERR_EMPTY
+    Buffer empty = buffer_new(16);
+    TEST_ASSERT_EQ(validate_json_syntax(&empty, nullptr), JSON_ERR_EMPTY);
+    buffer_destroy(&empty);
+
+    Buffer zero = buffer_new(0);
+    TEST_ASSERT_EQ(validate_json_syntax(&zero, nullptr), JSON_ERR_EMPTY);
+
+    // 仅含空白字符的输入应返回 JSON_ERR_EMPTY
+    Buffer ws = make_buffer_from_str("  \t\r\n  ");
+    TEST_ASSERT_EQ(validate_json_syntax(&ws, nullptr), JSON_ERR_EMPTY);
+    buffer_destroy(&ws);
+}
+
+/*
+ * 测试 validate_json_syntax() 对标准 JSON 与 JSONC 的支持：
+ * 验证标准对象、数组以及带单行/多行注释和尾随逗号的配置均返回 JSON_OK。
+ */
+static void test_validate_json_syntax_valid_and_jsonc(void) {
+    Buffer plain = make_buffer_from_str("{\"log\":{\"level\":\"info\"},\"outbounds\":[{\"type\":\"direct\"}]}");
+    TEST_ASSERT_EQ(validate_json_syntax(&plain, nullptr), JSON_OK);
+    buffer_destroy(&plain);
+
+    const char *jsonc =
+        "// 单行注释\n"
+        "{\n"
+        "  /* 多行注释 */\n"
+        "  \"inbounds\": [],\n"
+        "  \"outbounds\": [{\"type\": \"direct\",},],\n"
+        "}\n";
+    Buffer with_comments = make_buffer_from_str(jsonc);
+    TEST_ASSERT_EQ(validate_json_syntax(&with_comments, nullptr), JSON_OK);
+    buffer_destroy(&with_comments);
+}
+
+/*
+ * 测试 validate_json_syntax() 对非法语法与 UTF-8 BOM 的拦截：
+ * 验证坏语法返回 JSON_ERR_SYNTAX 并向 err_out 写入出错位置，且带 UTF-8 BOM 的输入同样返回 JSON_ERR_SYNTAX。
+ */
+static void test_validate_json_syntax_errors_and_bom(void) {
+    Buffer bad = make_buffer_from_str("{\"a\": [1, 2, }");
+    Buffer err = buffer_new(64);
+    TEST_ASSERT_EQ(validate_json_syntax(&bad, &err), JSON_ERR_SYNTAX);
+
+    char *msg = buffer_get(&err, 0, buffer_size(&err));
+    TEST_ASSERT(msg != nullptr);
+    TEST_ASSERT(strstr(msg, "json syntax error at byte") != nullptr);
+    free(msg);
+    buffer_destroy(&err);
+    buffer_destroy(&bad);
+
+    // 与 sing-box 行为保持一致：不支持带 UTF-8 BOM 的配置
+    const unsigned char bom_json[] = {0xEF, 0xBB, 0xBF, '{', '}'};
+    Buffer bom = buffer_new(sizeof(bom_json));
+    TEST_ASSERT_EQ(buffer_append(&bom, bom_json, sizeof(bom_json)), BUF_OK);
+    TEST_ASSERT_EQ(validate_json_syntax(&bom, nullptr), JSON_ERR_SYNTAX);
+    buffer_destroy(&bom);
+}
+
+/*
+ * 测试 validate_sing_box_config() 的空指针与空缓冲参数校验：
+ * 验证 nullptr 返回 JSON_ERR_NULL_POINTER，空缓冲区返回 JSON_ERR_EMPTY。
+ */
+static void test_validate_sing_box_config_invalid_and_empty(void) {
+    TEST_ASSERT_EQ(validate_sing_box_config(nullptr, nullptr), JSON_ERR_NULL_POINTER);
+
+    Buffer empty = buffer_new(16);
+    TEST_ASSERT_EQ(validate_sing_box_config(&empty, nullptr), JSON_ERR_EMPTY);
+    buffer_destroy(&empty);
+}
+
+/*
+ * 测试 validate_sing_box_config() 调用外部 sing-box 的校验链路：
+ * 验证合法配置与大配置（>64 KiB，防管道死锁）返回 JSON_OK，协议错误返回 JSON_ERR_CHECK_FAILED 并捕获 stderr。
+ */
+static void test_validate_sing_box_config_valid_and_invalid(void) {
+    // 合法配置应返回 JSON_OK
+    Buffer ok = make_buffer_from_str(
+        "{\"log\":{\"level\":\"info\"},\"outbounds\":[{\"type\":\"direct\",\"tag\":\"direct\"}]}");
+    Buffer err = buffer_new(64);
+    TEST_ASSERT_EQ(validate_sing_box_config(&ok, &err), JSON_OK);
+    buffer_destroy(&err);
+    buffer_destroy(&ok);
+
+    // 语法合法但 outbound 类型无效时应返回 JSON_ERR_CHECK_FAILED，并在 err_out 中保留诊断信息
+    Buffer bad = make_buffer_from_str("{\"outbounds\":[{\"type\":\"not-a-real-outbound\"}]}");
+    err = buffer_new(64);
+    TEST_ASSERT_EQ(validate_sing_box_config(&bad, &err), JSON_ERR_CHECK_FAILED);
+
+    char *msg = buffer_get(&err, 0, buffer_size(&err));
+    TEST_ASSERT(msg != nullptr);
+    TEST_ASSERT(strstr(msg, "not-a-real-outbound") != nullptr);
+    free(msg);
+    buffer_destroy(&err);
+    buffer_destroy(&bad);
+
+    // 构造约 100 KiB 配置（超过 Linux 默认 64 KiB 管道缓冲区），验证非阻塞 poll 读写不会死锁
+    Buffer big = buffer_new(128 * 1024);
+    const char *prefix = "{\"outbounds\":[{\"type\":\"direct\",\"tag\":\"direct\"}]}\n// ";
+    TEST_ASSERT_EQ(buffer_append(&big, (const unsigned char *) prefix, strlen(prefix)), BUF_OK);
+    unsigned char pad[1024];
+    memset(pad, 'a', sizeof(pad));
+    for (int i = 0; i < 100; i++) {
+        TEST_ASSERT_EQ(buffer_append(&big, pad, sizeof(pad)), BUF_OK);
+    }
+    TEST_ASSERT_EQ(validate_sing_box_config(&big, nullptr), JSON_OK);
+    buffer_destroy(&big);
+}
+
+/*
+ * 测试 PATH 中找不到 sing-box 时的错误区分：
+ * 临时清空 PATH 后调用 validate_sing_box_config()，应精确返回 JSON_ERR_EXEC 而非 JSON_ERR_CHECK_FAILED。
+ */
+static void test_validate_sing_box_config_missing_binary(void) {
+    const char *old_path = getenv("PATH");
+    char *saved_path = old_path ? strdup(old_path) : nullptr;
+    setenv("PATH", "", 1);
+
+    Buffer cfg = make_buffer_from_str("{}");
+    Buffer err = buffer_new(64);
+    const JsonStatus rc = validate_sing_box_config(&cfg, &err);
+
+    // 无论断言结果如何，先恢复 PATH 避免污染后续用例
+    if (saved_path != nullptr) {
+        setenv("PATH", saved_path, 1);
+        free(saved_path);
+    } else {
+        unsetenv("PATH");
+    }
+
+    TEST_ASSERT_EQ(rc, JSON_ERR_EXEC);
+    char *msg = buffer_get(&err, 0, buffer_size(&err));
+    TEST_ASSERT(msg != nullptr);
+    TEST_ASSERT(strstr(msg, "failed to execute sing-box") != nullptr);
+    free(msg);
+    buffer_destroy(&err);
+    buffer_destroy(&cfg);
+}
+
+/*
+ * 测试 check_sing_box_config() 的顶层结构检查：
+ * 验证空对象 {}、非对象根 []、缺失或空的 inbounds / outbounds 数组均被拦截并返回 JSON_ERR_INVALID_STRUCTURE。
+ */
+static void test_check_sing_box_config_structure_checks(void) {
+    const char *invalid_cases[] = {
+        "{}",
+        "[]",
+        "{\"inbounds\":[],\"outbounds\":[{\"type\":\"direct\",\"tag\":\"direct\"}]}",
+        "{\"outbounds\":[{\"type\":\"direct\",\"tag\":\"direct\"}]}",
+        "{\"inbounds\":[{\"type\":\"mixed\",\"tag\":\"mixed-in\",\"listen\":\"127.0.0.1\",\"listen_port\":7890}]}",
+        "{\"inbounds\":[{\"type\":\"mixed\",\"tag\":\"mixed-in\",\"listen\":\"127.0.0.1\",\"listen_port\":7890}],\"outbounds\":[]}",
+    };
+
+    const size_t case_count = sizeof(invalid_cases) / sizeof(invalid_cases[0]);
+    for (size_t i = 0; i < case_count; i++) {
+        Buffer cfg = make_buffer_from_str(invalid_cases[i]);
+        Buffer err = buffer_new(64);
+        const JsonStatus rc = check_sing_box_config(&cfg, &err);
+        TEST_ASSERT_EQ(rc, JSON_ERR_INVALID_STRUCTURE);
+        TEST_ASSERT(buffer_size(&err) > 0);
+        buffer_destroy(&err);
+        buffer_destroy(&cfg);
+    }
+}
+
+/*
+ * 测试 check_sing_box_config() 的完整校验流程：
+ * 依次验证语法错误（JSON_ERR_SYNTAX）、结构完整但协议非法（JSON_ERR_CHECK_FAILED）以及完整合法配置（JSON_OK）。
+ */
+static void test_check_sing_box_config_full_pipeline(void) {
+    // 1. 语法错误在 yyjson 阶段即应拦截
+    Buffer bad_syntax = make_buffer_from_str("{\"inbounds\": [");
+    TEST_ASSERT_EQ(check_sing_box_config(&bad_syntax, nullptr), JSON_ERR_SYNTAX);
+    buffer_destroy(&bad_syntax);
+
+    // 2. 结构满足但协议非法，由 sing-box check 拦截并返回 JSON_ERR_CHECK_FAILED
+    Buffer bad_schema = make_buffer_from_str(
+        "{\"inbounds\":[{\"type\":\"mixed\",\"listen\":\"127.0.0.1\",\"listen_port\":7890}],"
+        "\"outbounds\":[{\"type\":\"bad-outbound\"}]}");
+    Buffer err = buffer_new(64);
+    TEST_ASSERT_EQ(check_sing_box_config(&bad_schema, &err), JSON_ERR_CHECK_FAILED);
+    char *msg = buffer_get(&err, 0, buffer_size(&err));
+    TEST_ASSERT(msg != nullptr);
+    TEST_ASSERT(strstr(msg, "bad-outbound") != nullptr);
+    free(msg);
+    buffer_destroy(&err);
+    buffer_destroy(&bad_schema);
+
+    // 3. 完整合法配置（含 JSONC 注释与尾随逗号）应全部通过并返回 JSON_OK
+    const char *valid_cfg =
+        "// 完整可运行配置\n"
+        "{\n"
+        "  \"inbounds\": [{\"type\": \"mixed\", \"tag\": \"mixed-in\", \"listen\": \"127.0.0.1\", \"listen_port\": 7890,}],\n"
+        "  \"outbounds\": [{\"type\": \"direct\", \"tag\": \"direct\",}],\n"
+        "}\n";
+    Buffer ok = make_buffer_from_str(valid_cfg);
+    TEST_ASSERT_EQ(check_sing_box_config(&ok, nullptr), JSON_OK);
+    buffer_destroy(&ok);
+}
+
+int main(void) {
+    RUN_TEST(test_validate_json_syntax_invalid_and_empty);
+    RUN_TEST(test_validate_json_syntax_valid_and_jsonc);
+    RUN_TEST(test_validate_json_syntax_errors_and_bom);
+    RUN_TEST(test_validate_sing_box_config_invalid_and_empty);
+    RUN_TEST(test_validate_sing_box_config_valid_and_invalid);
+    RUN_TEST(test_validate_sing_box_config_missing_binary);
+    RUN_TEST(test_check_sing_box_config_structure_checks);
+    RUN_TEST(test_check_sing_box_config_full_pipeline);
+    TEST_SUMMARY();
+}
