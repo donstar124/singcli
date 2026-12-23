@@ -39,14 +39,14 @@ typedef enum {
 JsonStatus validate_json_syntax(const Buffer *config, Buffer *err_out);
 
 /*
- * 调用外部 sing-box 程序（sing-box check -c stdin），通过子进程管道做配置合法性校验
+ * 调用外部 sing-box 程序（sing-box check --disable-color -c stdin），通过子进程管道做配置合法性校验
  *
  * 参数:
  *   config  - 待校验的配置缓冲区（只读）
  *   err_out - 可选的错误信息输出缓冲区；传入 nullptr 表示不收集错误详情
  *
  * 行为:
- *   - 通过 fork + pipe + execvp 启动 "sing-box check -c stdin"，从管道写入 config 内容。
+ *   - 通过 fork + pipe + execvp 启动 "sing-box check --disable-color -c stdin"，从管道写入 config 内容。
  *   - 同时非阻塞轮询写入 stdin 与读取子进程 stdout/stderr，避免大配置或大量输出引发管道死锁。
  *   - 校验失败且 err_out 非空时，会将 sing-box 的错误输出（或进程启动失败原因）追加写入 err_out。
  *

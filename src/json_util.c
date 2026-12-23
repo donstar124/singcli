@@ -86,7 +86,7 @@ JsonStatus validate_json_syntax(const Buffer *config, Buffer *err_out) {
 }
 
 /*
- * 通过子进程执行 "sing-box check -c stdin"，将 config 通过管道写入并收集诊断输出。
+ * 通过子进程执行 "sing-box check --disable-color -c stdin"，将 config 通过管道写入并收集诊断输出。
  */
 JsonStatus validate_sing_box_config(const Buffer *config, Buffer *err_out) {
     if (config == nullptr) {
@@ -159,7 +159,7 @@ JsonStatus validate_sing_box_config(const Buffer *config, Buffer *err_out) {
         close(stdin_pipe[0]);
         close(output_pipe[1]);
 
-        char *const argv[] = {"sing-box", "check", "-c", "stdin", nullptr};
+        char *const argv[] = {"sing-box", "check", "--disable-color", "-c", "stdin", nullptr};
         execvp("sing-box", argv);
 
         // execvp 仅在失败时返回：把 errno 传回父进程并用 _exit 避免刷新父进程 stdio 缓冲
