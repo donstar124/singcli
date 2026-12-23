@@ -10,9 +10,6 @@
 //     PATH_ERR_FORMAT = -5,
 // } PathStatus;
 
-/**
- * @brief 按 XDG 规范解析 sing-box 当前配置文件路径，并写入调用方提供的缓冲区 out。
- */
 PathStatus sing_box_path(char *out, const size_t max_length) {
     if (out == nullptr) {
         fprintf(stderr, "Invalid argument: out is null.\n");

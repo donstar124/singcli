@@ -55,9 +55,6 @@ static size_t buffer_write_callback(const char *data, const size_t size, const s
     return total_size;
 }
 
-/**
- * @brief 通过 libcurl 从指定 URL 拉取配置内容并追加写入 buf。
- */
 FetcherStatus fetch_remote_sing_box_config(const char *url, Buffer *buf) {
     if (url == nullptr || buf == nullptr) {
         fprintf(stderr, "Invalid argument: url or buf is null.\n");
@@ -102,9 +99,6 @@ FetcherStatus fetch_remote_sing_box_config(const char *url, Buffer *buf) {
     return status;
 }
 
-/**
- * @brief 以二进制只读模式分块读取本地配置文件，并追加写入 buf。
- */
 FetcherStatus fetch_local_sing_box_config(const char *path, Buffer *buf) {
     if (path == nullptr || buf == nullptr) {
         fprintf(stderr, "Invalid argument: path or buf is null.\n");

@@ -100,9 +100,6 @@ static JsonStatus parse_json_doc(const Buffer *config, yyjson_doc **doc_out, Buf
     return JSON_OK;
 }
 
-/**
- * @brief 使用 yyjson 对 config 缓冲区做轻量 JSON 语法校验（兼容注释与尾随逗号，不支持 UTF-8 BOM）。
- */
 JsonStatus validate_json_syntax(const Buffer *config, Buffer *err_out) {
     yyjson_doc *doc = nullptr;
     const JsonStatus status = parse_json_doc(config, &doc, err_out);
@@ -115,9 +112,6 @@ JsonStatus validate_json_syntax(const Buffer *config, Buffer *err_out) {
     return JSON_OK;
 }
 
-/**
- * @brief 通过子进程执行 "sing-box check --disable-color -c stdin"，将 config 通过管道写入并收集诊断输出。
- */
 JsonStatus validate_sing_box_config(const Buffer *config, Buffer *err_out) {
     if (config == nullptr) {
         append_error_message(err_out, "invalid argument: config is null");
@@ -356,10 +350,6 @@ JsonStatus validate_sing_box_config(const Buffer *config, Buffer *err_out) {
     return JSON_ERR_CHECK_FAILED;
 }
 
-/**
- * @brief 完整配置校验：先用 yyjson 检查语法及必填顶层字段（非空 inbounds 与 outbounds 数组），
- *        再调用 validate_sing_box_config() 由 sing-box 完成协议与字段合法性检查。
- */
 JsonStatus check_sing_box_config(const Buffer *config, Buffer *err_out) {
     yyjson_doc *doc = nullptr;
     const JsonStatus parse_status = parse_json_doc(config, &doc, err_out);
@@ -440,9 +430,6 @@ static JsonStatus write_mut_doc_to_buffer(const yyjson_mut_doc *mut_doc, Buffer 
     return JSON_OK;
 }
 
-/**
- * @brief 移除 config 中的所有 inbounds，将顶层 "inbounds" 置为空数组 [] 并写回原缓冲区。
- */
 JsonStatus remove_all_inbounds(Buffer *config, Buffer *err_out) {
     yyjson_doc *doc = nullptr;
     const JsonStatus parse_status = parse_json_doc(config, &doc, err_out);
