@@ -5,16 +5,6 @@
 #include <string.h>
 #include <curl/curl.h>
 
-// typedef enum {
-//     FETCH_OK = 0,
-//     FETCH_ERR_NULL_POINTER = -1,
-//     FETCH_ERR_CURL_INIT = -2,
-//     FETCH_ERR_NETWORK = -3,
-//     FETCH_ERR_FILE_OPEN = -4,
-//     FETCH_ERR_FILE_READ = -5,
-//     FETCH_ERR_BUFFER = -6,
-// } FetcherStatus;
-
 /**
  * @brief libcurl 数据接收回调：将每次收到的数据块追加写入目标 Buffer。
  *

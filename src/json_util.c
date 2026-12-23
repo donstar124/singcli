@@ -9,18 +9,6 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-// typedef enum {
-//     JSON_OK = 0,
-//     JSON_ERR_NULL_POINTER = -1,
-//     JSON_ERR_EMPTY = -2,
-//     JSON_ERR_SYNTAX = -3,
-//     JSON_ERR_OUT_OF_MEMORY = -4,
-//     JSON_ERR_EXEC = -5,
-//     JSON_ERR_CHECK_FAILED = -6,
-//     JSON_ERR_INVALID_STRUCTURE = -7,
-//     JSON_ERR_BUFFER = -8,
-// } JsonStatus;
-
 /**
  * @brief 辅助函数：若 err_out 非空，则将错误文本追加写入 err_out。
  *

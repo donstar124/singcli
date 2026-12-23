@@ -1,19 +1,6 @@
 #include "mem.h"
 #include <string.h>
 
-// typedef struct {
-//     unsigned char *data;
-//     size_t capacity;
-//     size_t size;
-// } Buffer;
-//
-// typedef enum {
-//     BUF_OK = 0,
-//     BUF_ERR_NULL_POINTER = -1,
-//     BUF_ERR_OUT_OF_MEMORY = -2,
-//     BUF_ERR_INVALID_SIZE = -3,
-// } BufferStatus;
-
 Buffer buffer_new(const size_t init_capacity) {
     // 先初始化为空状态，确保任意早退路径都不会返回未初始化的垃圾值
     Buffer buf = {.data = nullptr, .capacity = 0, .size = 0};

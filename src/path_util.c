@@ -1,15 +1,6 @@
 #include "path_util.h"
 #include <stdio.h>
 
-// typedef enum {
-//     PATH_OK = 0,
-//     PATH_ERR_NULL_POINTER = -1,
-//     PATH_ERR_INVALID_SIZE = -2,
-//     PATH_ERR_ENV_NOT_SET = -3,
-//     PATH_ERR_BUFFER_TOO_SMALL = -4,
-//     PATH_ERR_FORMAT = -5,
-// } PathStatus;
-
 PathStatus sing_box_path(char *out, const size_t max_length) {
     if (out == nullptr) {
         fprintf(stderr, "Invalid argument: out is null.\n");
