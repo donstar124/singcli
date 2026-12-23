@@ -17,6 +17,7 @@ typedef enum {
     JSON_ERR_CHECK_FAILED = -6,      /**< sing-box check 校验未通过 */
     JSON_ERR_INVALID_STRUCTURE = -7, /**< 配置顶层结构不满足要求 */
     JSON_ERR_BUFFER = -8,            /**< 写回目标缓冲区失败或超过 BUFFER_MAX_CAPACITY */
+    JSON_ERR_INVALID_ARG = -9,       /**< 传入的业务参数非法（如端口号为 0 或未知入站类型） */
 } JsonStatus;
 
 /**
@@ -88,11 +89,24 @@ JsonStatus check_sing_box_config(const Buffer *config, Buffer *err_out);
 /**
  * @brief 向配置中添加一个监听 127.0.0.1 的本地系统代理 inbound。
  *
+ * 解析 config（支持注释与尾随逗号，不支持 UTF-8 BOM），要求根节点为 JSON 对象；
+ * 向顶层 "inbounds" 数组追加一个包含 type、listen("127.0.0.1") 与 listen_port 的入站对象
+ * （若原配置无 "inbounds" 键则自动创建数组），并以 2 空格缩进的标准 JSON 写回 config。
+ *
  * @param config  待修改的配置缓冲区（原地更新）。
- * @param type    入站代理协议类型（mixed / http / socks）。
- * @param port    监听端口号（1 ~ 65535）。
+ * @param type    入站代理协议类型（INBOUND_MIXED / INBOUND_HTTP / INBOUND_SOCKS）。
+ * @param port    监听端口号（有效范围为 1 ~ 65535）。
  * @param err_out 可选的错误信息输出缓冲区；传入 nullptr 表示不收集错误详情。
- * @return 操作状态码 JsonStatus。
+ * @retval JSON_OK                    添加并写回成功。
+ * @retval JSON_ERR_NULL_POINTER      config 为 nullptr。
+ * @retval JSON_ERR_EMPTY             config 数据为空（size == 0、data 为 nullptr 或仅含空白字符）。
+ * @retval JSON_ERR_SYNTAX            JSON 语法错误（含不支持的 UTF-8 BOM）。
+ * @retval JSON_ERR_INVALID_ARG       port 为 0 或 type 不是合法的 InboundType 枚举值。
+ * @retval JSON_ERR_INVALID_STRUCTURE 根节点非 JSON 对象，或已存在的 "inbounds" 字段不是数组。
+ * @retval JSON_ERR_OUT_OF_MEMORY     yyjson 解析、复制、构造节点或序列化过程中内存分配失败。
+ * @retval JSON_ERR_BUFFER            序列化结果超过 BUFFER_MAX_CAPACITY 或写回缓冲区失败。
+ * @note 序列化后原 JSONC 中的注释不会保留。
+ * @note 保证强异常安全：任意阶段失败时，原 config 内容与 size 保持不变。
  */
 JsonStatus add_system_inbound(Buffer *config, InboundType type, uint16_t port, Buffer *err_out);
 

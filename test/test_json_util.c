@@ -295,6 +295,59 @@ static void test_remove_all_inbounds(void) {
     buffer_destroy(&bad_json);
 }
 
+/**
+ * @brief 测试 add_system_inbound() 与 remove_all_inbounds() 的联动及边界校验。
+ *
+ * 验证在无 inbounds / 空 inbounds / 已有 inbounds 配置中追加 mixed、http、socks 本地代理，
+ * 验证生成配置通过 check_sing_box_config()，并校验 port == 0、非法枚举值及非数组 inbounds 等错误路径。
+ */
+static void test_add_system_inbound(void) {
+    // 1. 先清空再添加 mixed 与 socks 两个本地端口，最终配置应能通过完整 sing-box 校验
+    Buffer cfg = make_buffer_from_str(
+        "{\"inbounds\":[{\"type\":\"http\",\"listen\":\"0.0.0.0\",\"listen_port\":8080}],"
+        "\"outbounds\":[{\"type\":\"direct\",\"tag\":\"direct\"}]}");
+    TEST_ASSERT_EQ(remove_all_inbounds(&cfg, nullptr), JSON_OK);
+    TEST_ASSERT_EQ(add_system_inbound(&cfg, INBOUND_MIXED, 7890, nullptr), JSON_OK);
+    TEST_ASSERT_EQ(add_system_inbound(&cfg, INBOUND_SOCKS, 1080, nullptr), JSON_OK);
+    TEST_ASSERT_EQ(check_sing_box_config(&cfg, nullptr), JSON_OK);
+
+    char *out_str = buffer_get(&cfg, 0, buffer_size(&cfg));
+    TEST_ASSERT(out_str != nullptr);
+    TEST_ASSERT(strstr(out_str, "\"type\": \"mixed\"") != nullptr);
+    TEST_ASSERT(strstr(out_str, "\"listen\": \"127.0.0.1\"") != nullptr);
+    TEST_ASSERT(strstr(out_str, "\"listen_port\": 7890") != nullptr);
+    TEST_ASSERT(strstr(out_str, "\"type\": \"socks\"") != nullptr);
+    TEST_ASSERT(strstr(out_str, "\"listen_port\": 1080") != nullptr);
+    TEST_ASSERT(strstr(out_str, "8080") == nullptr);
+    free(out_str);
+    buffer_destroy(&cfg);
+
+    // 2. 原配置不含 inbounds 键时，应自动创建数组并添加 http 入站
+    Buffer no_in = make_buffer_from_str("{\"outbounds\":[{\"type\":\"direct\",\"tag\":\"direct\"}]}");
+    TEST_ASSERT_EQ(add_system_inbound(&no_in, INBOUND_HTTP, 8081, nullptr), JSON_OK);
+    TEST_ASSERT_EQ(check_sing_box_config(&no_in, nullptr), JSON_OK);
+    out_str = buffer_get(&no_in, 0, buffer_size(&no_in));
+    TEST_ASSERT(out_str != nullptr);
+    TEST_ASSERT(strstr(out_str, "\"type\": \"http\"") != nullptr);
+    TEST_ASSERT(strstr(out_str, "\"listen_port\": 8081") != nullptr);
+    free(out_str);
+    buffer_destroy(&no_in);
+
+    // 3. 错误参数与结构保护：port == 0、非法枚举、nullptr、inbounds 非数组
+    Buffer valid = make_buffer_from_str("{\"inbounds\":[],\"outbounds\":[{\"type\":\"direct\"}]}");
+    TEST_ASSERT_EQ(add_system_inbound(&valid, INBOUND_MIXED, 0, nullptr), JSON_ERR_INVALID_ARG);
+    TEST_ASSERT_EQ(add_system_inbound(&valid, (InboundType) 99, 7890, nullptr), JSON_ERR_INVALID_ARG);
+    TEST_ASSERT_EQ(add_system_inbound(nullptr, INBOUND_MIXED, 7890, nullptr), JSON_ERR_NULL_POINTER);
+    buffer_destroy(&valid);
+
+    Buffer bad_in = make_buffer_from_str("{\"inbounds\":{},\"outbounds\":[{\"type\":\"direct\"}]}");
+    TEST_ASSERT_EQ(add_system_inbound(&bad_in, INBOUND_MIXED, 7890, nullptr), JSON_ERR_INVALID_STRUCTURE);
+    out_str = buffer_get(&bad_in, 0, buffer_size(&bad_in));
+    TEST_ASSERT_STR_EQ(out_str, "{\"inbounds\":{},\"outbounds\":[{\"type\":\"direct\"}]}");
+    free(out_str);
+    buffer_destroy(&bad_in);
+}
+
 int main(void) {
     RUN_TEST(test_validate_json_syntax_invalid_and_empty);
     RUN_TEST(test_validate_json_syntax_valid_and_jsonc);
@@ -305,5 +358,6 @@ int main(void) {
     RUN_TEST(test_check_sing_box_config_structure_checks);
     RUN_TEST(test_check_sing_box_config_full_pipeline);
     RUN_TEST(test_remove_all_inbounds);
+    RUN_TEST(test_add_system_inbound);
     TEST_SUMMARY();
 }

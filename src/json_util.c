@@ -418,6 +418,89 @@ static JsonStatus write_mut_doc_to_buffer(const yyjson_mut_doc *mut_doc, Buffer 
     return JSON_OK;
 }
 
+/**
+ * @brief 辅助函数：将 InboundType 枚举映射为 sing-box 配置中的协议类型字符串。
+ *
+ * @param type 入站协议类型枚举值。
+ * @return 对应的协议名称字符串；非法枚举值返回 nullptr。
+ */
+static const char *inbound_type_to_str(const InboundType type) {
+    switch (type) {
+        case INBOUND_MIXED:
+            return "mixed";
+        case INBOUND_HTTP:
+            return "http";
+        case INBOUND_SOCKS:
+            return "socks";
+        default:
+            return nullptr;
+    }
+}
+
+JsonStatus add_system_inbound(Buffer *config, const InboundType type, const uint16_t port, Buffer *err_out) {
+    const char *type_str = inbound_type_to_str(type);
+    if (type_str == nullptr) {
+        append_error_message(err_out, "invalid argument: unknown inbound type");
+        return JSON_ERR_INVALID_ARG;
+    }
+
+    if (port == 0) {
+        append_error_message(err_out, "invalid argument: port must be between 1 and 65535");
+        return JSON_ERR_INVALID_ARG;
+    }
+
+    yyjson_doc *doc = nullptr;
+    const JsonStatus parse_status = parse_json_doc(config, &doc, err_out);
+    if (parse_status != JSON_OK) {
+        return parse_status;
+    }
+
+    if (!yyjson_is_obj(yyjson_doc_get_root(doc))) {
+        append_error_message(err_out, "config root must be a json object");
+        yyjson_doc_free(doc);
+        return JSON_ERR_INVALID_STRUCTURE;
+    }
+
+    yyjson_mut_doc *mut_doc = yyjson_doc_mut_copy(doc, nullptr);
+    yyjson_doc_free(doc);
+    if (mut_doc == nullptr) {
+        append_error_message(err_out, "failed to create mutable json document");
+        return JSON_ERR_OUT_OF_MEMORY;
+    }
+
+    yyjson_mut_val *root = yyjson_mut_doc_get_root(mut_doc);
+    yyjson_mut_val *inbounds = yyjson_mut_obj_get(root, "inbounds");
+    if (inbounds == nullptr) {
+        // 原配置不含 inbounds 键时自动创建空数组
+        inbounds = yyjson_mut_arr(mut_doc);
+        yyjson_mut_val *key = yyjson_mut_str(mut_doc, "inbounds");
+        if (inbounds == nullptr || key == nullptr || !yyjson_mut_obj_put(root, key, inbounds)) {
+            append_error_message(err_out, "failed to create inbounds array");
+            yyjson_mut_doc_free(mut_doc);
+            return JSON_ERR_OUT_OF_MEMORY;
+        }
+    } else if (!yyjson_mut_is_arr(inbounds)) {
+        append_error_message(err_out, "\"inbounds\" field must be a json array");
+        yyjson_mut_doc_free(mut_doc);
+        return JSON_ERR_INVALID_STRUCTURE;
+    }
+
+    yyjson_mut_val *inbound_obj = yyjson_mut_obj(mut_doc);
+    if (inbound_obj == nullptr
+        || !yyjson_mut_obj_add_str(mut_doc, inbound_obj, "type", type_str)
+        || !yyjson_mut_obj_add_str(mut_doc, inbound_obj, "listen", "127.0.0.1")
+        || !yyjson_mut_obj_add_uint(mut_doc, inbound_obj, "listen_port", port)
+        || !yyjson_mut_arr_append(inbounds, inbound_obj)) {
+        append_error_message(err_out, "failed to construct system inbound object");
+        yyjson_mut_doc_free(mut_doc);
+        return JSON_ERR_OUT_OF_MEMORY;
+    }
+
+    const JsonStatus write_status = write_mut_doc_to_buffer(mut_doc, config, err_out);
+    yyjson_mut_doc_free(mut_doc);
+    return write_status;
+}
+
 JsonStatus remove_all_inbounds(Buffer *config, Buffer *err_out) {
     yyjson_doc *doc = nullptr;
     const JsonStatus parse_status = parse_json_doc(config, &doc, err_out);
