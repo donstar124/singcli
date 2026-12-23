@@ -15,7 +15,7 @@
 | `mem` | ✅ 基本完成 | 动态缓冲区 `Buffer`:创建、扩容、追加、插入、切片、收缩 |
 | `path_util` | ✅ 基本完成 | 解析 sing-box 配置文件路径(遵循 XDG 规范) |
 | `fetcher` | 🟡 可用但待完善 | 从本地文件或 URL 拉取配置,支持 libcurl |
-| `json_util` | 🟡 可用但待完善 | 基于 yyjson 和 sing-box 做配置解析与字段检查 |
+| `sb_config` | 🟡 可用但待完善 | 基于 yyjson 和 sing-box 做配置解析与字段检查 |
 | 命令行入口 | 🚧 原型 | 目前只打印配置文件路径 |
 
 ## 计划中的功能
