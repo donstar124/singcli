@@ -1,7 +1,13 @@
 #include "json_util.h"
 #include "yyjson.h"
+#include <errno.h>
+#include <fcntl.h>
+#include <poll.h>
+#include <signal.h>
 #include <stdio.h>
 #include <string.h>
+#include <sys/wait.h>
+#include <unistd.h>
 
 // typedef enum {
 //     JSON_OK = 0,
@@ -9,6 +15,8 @@
 //     JSON_ERR_EMPTY = -2,
 //     JSON_ERR_SYNTAX = -3,
 //     JSON_ERR_OUT_OF_MEMORY = -4,
+//     JSON_ERR_EXEC = -5,
+//     JSON_ERR_CHECK_FAILED = -6,
 // } JsonStatus;
 
 /*
@@ -19,6 +27,17 @@ static void append_error_message(Buffer *err_out, const char *msg) {
         return;
     }
     (void) buffer_append(err_out, (const unsigned char *) msg, strlen(msg));
+}
+
+/*
+ * 辅助函数：为文件描述符附加指定标志（如 O_NONBLOCK 或 FD_CLOEXEC）。
+ */
+static int set_fd_flag(const int fd, const int cmd_get, const int cmd_set, const int flag) {
+    const int cur = fcntl(fd, cmd_get);
+    if (cur < 0) {
+        return -1;
+    }
+    return fcntl(fd, cmd_set, cur | flag);
 }
 
 /*
@@ -64,4 +83,245 @@ JsonStatus validate_json_syntax(const Buffer *config, Buffer *err_out) {
     // 仅做语法校验，解析成功后立即释放文档树
     yyjson_doc_free(doc);
     return JSON_OK;
+}
+
+/*
+ * 通过子进程执行 "sing-box check -c stdin"，将 config 通过管道写入并收集诊断输出。
+ */
+JsonStatus validate_sing_box_config(const Buffer *config, Buffer *err_out) {
+    if (config == nullptr) {
+        append_error_message(err_out, "invalid argument: config is null");
+        return JSON_ERR_NULL_POINTER;
+    }
+
+    if (config->data == nullptr || config->size == 0) {
+        append_error_message(err_out, "empty json input");
+        return JSON_ERR_EMPTY;
+    }
+
+    // stdin_pipe: 父 -> 子传递配置；output_pipe: 子 -> 父收集 stdout/stderr；
+    // exec_pipe: 带 FD_CLOEXEC，仅在子进程 execvp 失败时传回 errno，用于区分启动失败与校验失败
+    int stdin_pipe[2] = {-1, -1};
+    int output_pipe[2] = {-1, -1};
+    int exec_pipe[2] = {-1, -1};
+
+    if (pipe(stdin_pipe) != 0) {
+        append_error_message(err_out, "failed to create stdin pipe");
+        return JSON_ERR_EXEC;
+    }
+
+    if (pipe(output_pipe) != 0) {
+        close(stdin_pipe[0]);
+        close(stdin_pipe[1]);
+        append_error_message(err_out, "failed to create output pipe");
+        return JSON_ERR_EXEC;
+    }
+
+    if (pipe(exec_pipe) != 0
+        || set_fd_flag(exec_pipe[0], F_GETFD, F_SETFD, FD_CLOEXEC) != 0
+        || set_fd_flag(exec_pipe[1], F_GETFD, F_SETFD, FD_CLOEXEC) != 0) {
+        close(stdin_pipe[0]);
+        close(stdin_pipe[1]);
+        close(output_pipe[0]);
+        close(output_pipe[1]);
+        if (exec_pipe[0] >= 0) close(exec_pipe[0]);
+        if (exec_pipe[1] >= 0) close(exec_pipe[1]);
+        append_error_message(err_out, "failed to create exec status pipe");
+        return JSON_ERR_EXEC;
+    }
+
+    const pid_t pid = fork();
+    if (pid < 0) {
+        close(stdin_pipe[0]);
+        close(stdin_pipe[1]);
+        close(output_pipe[0]);
+        close(output_pipe[1]);
+        close(exec_pipe[0]);
+        close(exec_pipe[1]);
+        append_error_message(err_out, "failed to fork sing-box process");
+        return JSON_ERR_EXEC;
+    }
+
+    if (pid == 0) {
+        // 子进程：关闭不需要的管道端，将 stdin / stdout / stderr 重定向到对应管道
+        close(stdin_pipe[1]);
+        close(output_pipe[0]);
+        close(exec_pipe[0]);
+
+        if (dup2(stdin_pipe[0], STDIN_FILENO) < 0
+            || dup2(output_pipe[1], STDOUT_FILENO) < 0
+            || dup2(output_pipe[1], STDERR_FILENO) < 0) {
+            const int err_no = errno;
+            (void) write(exec_pipe[1], &err_no, sizeof(err_no));
+            _exit(127);
+        }
+
+        close(stdin_pipe[0]);
+        close(output_pipe[1]);
+
+        char *const argv[] = {"sing-box", "check", "-c", "stdin", nullptr};
+        execvp("sing-box", argv);
+
+        // execvp 仅在失败时返回：把 errno 传回父进程并用 _exit 避免刷新父进程 stdio 缓冲
+        const int err_no = errno;
+        (void) write(exec_pipe[1], &err_no, sizeof(err_no));
+        close(exec_pipe[1]);
+        _exit(127);
+    }
+
+    // 父进程：关闭子进程侧管道端
+    close(stdin_pipe[0]);
+    close(output_pipe[1]);
+    close(exec_pipe[1]);
+
+    // 将读写端设为非阻塞，配合 poll 同时收发数据，防止配置或报错超过管道缓冲时死锁
+    (void) set_fd_flag(stdin_pipe[1], F_GETFL, F_SETFL, O_NONBLOCK);
+    (void) set_fd_flag(output_pipe[0], F_GETFL, F_SETFL, O_NONBLOCK);
+
+    // 临时忽略 SIGPIPE，防止子进程提前退出时父进程 write 管道触发信号崩溃
+    struct sigaction sa_ignore = {0};
+    struct sigaction sa_old = {0};
+    sa_ignore.sa_handler = SIG_IGN;
+    sigemptyset(&sa_ignore.sa_mask);
+    const bool sigpipe_saved = (sigaction(SIGPIPE, &sa_ignore, &sa_old) == 0);
+
+    size_t written_total = 0;
+    int stdin_fd = stdin_pipe[1];
+    int output_fd = output_pipe[0];
+    bool io_error = false;
+    bool err_buf_full = false;
+
+    while (stdin_fd >= 0 || output_fd >= 0) {
+        struct pollfd fds[2];
+        nfds_t nfds = 0;
+        int stdin_idx = -1;
+        int output_idx = -1;
+
+        if (stdin_fd >= 0) {
+            stdin_idx = (int) nfds;
+            fds[nfds].fd = stdin_fd;
+            fds[nfds].events = POLLOUT;
+            fds[nfds].revents = 0;
+            nfds++;
+        }
+        if (output_fd >= 0) {
+            output_idx = (int) nfds;
+            fds[nfds].fd = output_fd;
+            fds[nfds].events = POLLIN;
+            fds[nfds].revents = 0;
+            nfds++;
+        }
+
+        const int ready = poll(fds, nfds, -1);
+        if (ready < 0) {
+            if (errno == EINTR) {
+                continue;
+            }
+            io_error = true;
+            break;
+        }
+
+        // 优先排空子进程输出管道，避免子进程阻塞在写 stderr
+        if (output_idx >= 0 && (fds[output_idx].revents & (POLLIN | POLLHUP | POLLERR))) {
+            unsigned char chunk[4096];
+            for (;;) {
+                const ssize_t n = read(output_fd, chunk, sizeof(chunk));
+                if (n > 0) {
+                    // err_out 写满时仍继续排空管道，防止阻塞子进程
+                    if (err_out != nullptr && !err_buf_full) {
+                        if (buffer_append(err_out, chunk, (size_t) n) != BUF_OK) {
+                            err_buf_full = true;
+                        }
+                    }
+                } else if (n == 0) {
+                    close(output_fd);
+                    output_fd = -1;
+                    break;
+                } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+                    break;
+                } else if (errno == EINTR) {
+                    continue;
+                } else {
+                    io_error = true;
+                    close(output_fd);
+                    output_fd = -1;
+                    break;
+                }
+            }
+        }
+
+        // 向子进程 stdin 管道持续写入配置内容，写完后关闭写端发送 EOF
+        if (stdin_idx >= 0 && (fds[stdin_idx].revents & (POLLOUT | POLLERR | POLLHUP))) {
+            for (;;) {
+                const ssize_t n = write(stdin_fd, config->data + written_total, config->size - written_total);
+                if (n > 0) {
+                    written_total += (size_t) n;
+                    if (written_total == config->size) {
+                        close(stdin_fd);
+                        stdin_fd = -1;
+                        break;
+                    }
+                } else if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+                    break;
+                } else if (n < 0 && errno == EINTR) {
+                    continue;
+                } else {
+                    // 子进程提前关闭 stdin（EPIPE）时不视为父进程致命错误，关闭写端后继续读完报错并 waitpid
+                    if (n < 0 && errno != EPIPE) {
+                        io_error = true;
+                    }
+                    close(stdin_fd);
+                    stdin_fd = -1;
+                    break;
+                }
+            }
+        }
+    }
+
+    if (stdin_fd >= 0) {
+        close(stdin_fd);
+    }
+    if (output_fd >= 0) {
+        close(output_fd);
+    }
+
+    if (sigpipe_saved) {
+        (void) sigaction(SIGPIPE, &sa_old, nullptr);
+    }
+
+    // 检查子进程 execvp 是否失败：若 exec_pipe 读到 errno 则说明 sing-box 未成功启动
+    int child_exec_errno = 0;
+    ssize_t exec_read = 0;
+    do {
+        exec_read = read(exec_pipe[0], &child_exec_errno, sizeof(child_exec_errno));
+    } while (exec_read < 0 && errno == EINTR);
+    close(exec_pipe[0]);
+
+    // 必须回收子进程，避免产生僵尸进程
+    int wstatus = 0;
+    pid_t waited;
+    do {
+        waited = waitpid(pid, &wstatus, 0);
+    } while (waited < 0 && errno == EINTR);
+
+    if (exec_read > 0) {
+        char msg_buf[256];
+        const int written = snprintf(msg_buf, sizeof(msg_buf),
+                                     "failed to execute sing-box: %s", strerror(child_exec_errno));
+        if (written > 0) {
+            append_error_message(err_out, msg_buf);
+        }
+        return JSON_ERR_EXEC;
+    }
+
+    if (waited < 0 || io_error) {
+        append_error_message(err_out, "failed while communicating with sing-box process");
+        return JSON_ERR_EXEC;
+    }
+
+    if (WIFEXITED(wstatus) && WEXITSTATUS(wstatus) == 0) {
+        return JSON_OK;
+    }
+
+    return JSON_ERR_CHECK_FAILED;
 }
