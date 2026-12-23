@@ -10,7 +10,7 @@ add_executable(singcli src/main.c
         src/path_util.c
         src/fetcher.c
         src/yyjson.c
-        src/json_util.c
+        src/sb_config.c
         src/mem.c)
 target_include_directories(singcli PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(singcli PRIVATE CURL::libcurl)
@@ -34,7 +34,7 @@ target_include_directories(test_fetcher PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/incl
 target_link_libraries(test_fetcher PRIVATE CURL::libcurl)
 add_test(NAME test_fetcher COMMAND test_fetcher)
 
-# json_util 模块测试：JSON/JSONC 语法校验、sing-box 子进程管道校验与完整结构检查
-add_executable(test_json_util test/test_json_util.c src/json_util.c src/yyjson.c src/mem.c)
-target_include_directories(test_json_util PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
-add_test(NAME test_json_util COMMAND test_json_util)
+# sb_config 模块测试：JSON/JSONC 语法校验、sing-box 子进程管道校验、完整结构检查与入站修改
+add_executable(test_sb_config test/test_sb_config.c src/sb_config.c src/yyjson.c src/mem.c)
+target_include_directories(test_sb_config PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+add_test(NAME test_sb_config COMMAND test_sb_config)

@@ -1,11 +1,11 @@
-#ifndef SINGCLI_JSON_UTIL_H
-#define SINGCLI_JSON_UTIL_H
+#ifndef SINGCLI_SB_CONFIG_H
+#define SINGCLI_SB_CONFIG_H
 
 #include "mem.h"
 #include <stdint.h>
 
 /**
- * @brief json_util 模块操作状态码。
+ * @brief sb_config 模块操作状态码。
  */
 typedef enum {
     SB_CFG_OK = 0,                     /**< 校验或修改成功 */
@@ -130,4 +130,4 @@ SbConfigStatus sb_config_add_system_inbound(Buffer *config, InboundType type, ui
  */
 SbConfigStatus sb_config_remove_all_inbounds(Buffer *config, Buffer *err_out);
 
-#endif //SINGCLI_JSON_UTIL_H
+#endif //SINGCLI_SB_CONFIG_H
