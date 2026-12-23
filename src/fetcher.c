@@ -5,12 +5,26 @@
 #include <string.h>
 #include <curl/curl.h>
 
-// libcurl 写入回调函数
+// typedef enum {
+//     FETCH_OK = 0,
+//     FETCH_ERR_NULL_POINTER = -1,
+//     FETCH_ERR_CURL_INIT = -2,
+//     FETCH_ERR_NETWORK = -3,
+//     FETCH_ERR_FILE_OPEN = -4,
+//     FETCH_ERR_FILE_READ = -5,
+//     FETCH_ERR_BUFFER = -6,
+// } FetcherStatus;
+
+/*
+ * libcurl 数据接收回调：将每次收到的数据块追加写入目标 Buffer。
+ * 按 libcurl 约定，返回值必须等于 size * nmemb；返回其他值（如 0）会中止传输并产生 CURLE_WRITE_ERROR。
+ */
 static size_t buffer_write_callback(const char *data, const size_t size, const size_t nmemb, void *userdata) {
     if (userdata == nullptr) {
         return 0;
     }
 
+    // 乘法溢出保护，防止 size * nmemb 绕回导致写入错误长度
     if (size != 0 && nmemb > SIZE_MAX / size) {
         return 0;
     }
@@ -24,14 +38,19 @@ static size_t buffer_write_callback(const char *data, const size_t size, const s
         return 0;
     }
 
+    // 追加失败（如超上限或 OOM）时返回 0，通知 libcurl 立即中止传输
     Buffer *buf = userdata;
     if (buffer_append(buf, (const unsigned char *) data, total_size) != BUF_OK) {
         return 0;
     }
 
+    // 返回已处理的完整字节数，告知 libcurl 继续接收后续数据
     return total_size;
 }
 
+/*
+ * 通过 libcurl 从指定 URL 拉取配置内容并追加写入 buf。
+ */
 FetcherStatus fetch_remote_sing_box_config(const char *url, Buffer *buf) {
     if (url == nullptr || buf == nullptr) {
         fprintf(stderr, "Invalid argument: url or buf is null.\n");
@@ -40,6 +59,7 @@ FetcherStatus fetch_remote_sing_box_config(const char *url, Buffer *buf) {
 
     FetcherStatus status = FETCH_OK;
 
+    // 初始化 libcurl 全局环境（注意：curl_global_init 非线程安全）
     CURLcode res = curl_global_init(CURL_GLOBAL_DEFAULT);
     if (res != CURLE_OK) {
         fprintf(stderr, "curl_global_init() failed: %s\n", curl_easy_strerror(res));
@@ -49,39 +69,49 @@ FetcherStatus fetch_remote_sing_box_config(const char *url, Buffer *buf) {
     CURL *curl = curl_easy_init();
     if (curl == nullptr) {
         fprintf(stderr, "Initialization failed.\n");
+        // 句柄创建失败时，必须配对清理上面已初始化的全局环境
         curl_global_cleanup();
         return FETCH_ERR_CURL_INIT;
     }
 
+    // 配置请求地址与流式写入回调，将 buf 作为 userdata 传入回调
     curl_easy_setopt(curl, CURLOPT_URL, url);
     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, buffer_write_callback);
     curl_easy_setopt(curl, CURLOPT_WRITEDATA, buf);
+    // 自动跟随 3xx 重定向，并限制单次请求最长耗时 10 秒以防卡死
     curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
     curl_easy_setopt(curl, CURLOPT_TIMEOUT, 10L);
 
     res = curl_easy_perform(curl);
     if (res != CURLE_OK) {
         fprintf(stderr, "Request failed, %s\n", curl_easy_strerror(res));
+        // 回调写入缓冲区失败会触发 CURLE_WRITE_ERROR，据此区分缓冲区错误与网络错误
         status = (res == CURLE_WRITE_ERROR) ? FETCH_ERR_BUFFER : FETCH_ERR_NETWORK;
     }
 
+    // 无论请求成功与否，统一释放句柄与全局资源
     curl_easy_cleanup(curl);
     curl_global_cleanup();
     return status;
 }
 
+/*
+ * 以二进制只读模式分块读取本地配置文件，并追加写入 buf。
+ */
 FetcherStatus fetch_local_sing_box_config(const char *path, Buffer *buf) {
     if (path == nullptr || buf == nullptr) {
         fprintf(stderr, "Invalid argument: path or buf is null.\n");
         return FETCH_ERR_NULL_POINTER;
     }
 
+    // 使用二进制模式（"rb"）读取，保留原始字节内容不做换行符转换
     FILE *fp = fopen(path, "rb");
     if (fp == nullptr) {
         fprintf(stderr, "Failed to open file %s: %s\n", path, strerror(errno));
         return FETCH_ERR_FILE_OPEN;
     }
 
+    // 按 4 KiB 分块读取并追加，避免在未知文件大小前预先分配过大内存
     unsigned char chunk[4096];
     size_t n;
     while ((n = fread(chunk, 1, sizeof(chunk), fp)) > 0) {
@@ -92,6 +122,7 @@ FetcherStatus fetch_local_sing_box_config(const char *path, Buffer *buf) {
         }
     }
 
+    // fread 返回 0 可能是到达 EOF，也可能是 I/O 错误，需通过 ferror 区分
     if (ferror(fp)) {
         fprintf(stderr, "Failed to read file %s: %s\n", path, strerror(errno));
         fclose(fp);
