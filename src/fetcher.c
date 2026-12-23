@@ -25,32 +25,32 @@ static size_t buffer_write_callback(const char *data, const size_t size, const s
     }
 
     Buffer *buf = userdata;
-    if (buffer_append(buf, (const unsigned char *) data, total_size) != 0) {
+    if (buffer_append(buf, (const unsigned char *) data, total_size) != BUF_OK) {
         return 0;
     }
 
     return total_size;
 }
 
-int fetch_remote_sing_box_config(const char *url, Buffer *buf) {
+FetcherStatus fetch_remote_sing_box_config(const char *url, Buffer *buf) {
     if (url == nullptr || buf == nullptr) {
         fprintf(stderr, "Invalid argument: url or buf is null.\n");
-        return 1;
+        return FETCH_ERR_NULL_POINTER;
     }
 
-    int status = 0;
+    FetcherStatus status = FETCH_OK;
 
     CURLcode res = curl_global_init(CURL_GLOBAL_DEFAULT);
     if (res != CURLE_OK) {
         fprintf(stderr, "curl_global_init() failed: %s\n", curl_easy_strerror(res));
-        return 1;
+        return FETCH_ERR_CURL_INIT;
     }
 
     CURL *curl = curl_easy_init();
     if (curl == nullptr) {
         fprintf(stderr, "Initialization failed.\n");
         curl_global_cleanup();
-        return 1;
+        return FETCH_ERR_CURL_INIT;
     }
 
     curl_easy_setopt(curl, CURLOPT_URL, url);
@@ -62,7 +62,7 @@ int fetch_remote_sing_box_config(const char *url, Buffer *buf) {
     res = curl_easy_perform(curl);
     if (res != CURLE_OK) {
         fprintf(stderr, "Request failed, %s\n", curl_easy_strerror(res));
-        status = 1;
+        status = (res == CURLE_WRITE_ERROR) ? FETCH_ERR_BUFFER : FETCH_ERR_NETWORK;
     }
 
     curl_easy_cleanup(curl);
@@ -70,34 +70,34 @@ int fetch_remote_sing_box_config(const char *url, Buffer *buf) {
     return status;
 }
 
-int fetch_local_sing_box_config(const char *path, Buffer *buf) {
+FetcherStatus fetch_local_sing_box_config(const char *path, Buffer *buf) {
     if (path == nullptr || buf == nullptr) {
         fprintf(stderr, "Invalid argument: path or buf is null.\n");
-        return 1;
+        return FETCH_ERR_NULL_POINTER;
     }
 
     FILE *fp = fopen(path, "rb");
     if (fp == nullptr) {
         fprintf(stderr, "Failed to open file %s: %s\n", path, strerror(errno));
-        return 1;
+        return FETCH_ERR_FILE_OPEN;
     }
 
     unsigned char chunk[4096];
     size_t n;
     while ((n = fread(chunk, 1, sizeof(chunk), fp)) > 0) {
-        if (buffer_append(buf, chunk, n) != 0) {
+        if (buffer_append(buf, chunk, n) != BUF_OK) {
             fprintf(stderr, "Failed to append file content to buffer.\n");
             fclose(fp);
-            return 1;
+            return FETCH_ERR_BUFFER;
         }
     }
 
     if (ferror(fp)) {
         fprintf(stderr, "Failed to read file %s: %s\n", path, strerror(errno));
         fclose(fp);
-        return 1;
+        return FETCH_ERR_FILE_READ;
     }
 
     fclose(fp);
-    return 0;
+    return FETCH_OK;
 }

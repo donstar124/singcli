@@ -32,15 +32,15 @@ static int create_temp_file(char *path_template, const void *data, const size_t 
 
 static void test_local_invalid_args(void) {
     Buffer buf = buffer_new(16);
-    TEST_ASSERT_EQ(fetch_local_sing_box_config(nullptr, &buf), 1);
-    TEST_ASSERT_EQ(fetch_local_sing_box_config("/tmp/nonexistent.json", nullptr), 1);
-    TEST_ASSERT_EQ(fetch_local_sing_box_config(nullptr, nullptr), 1);
+    TEST_ASSERT_EQ(fetch_local_sing_box_config(nullptr, &buf), FETCH_ERR_NULL_POINTER);
+    TEST_ASSERT_EQ(fetch_local_sing_box_config("/tmp/nonexistent.json", nullptr), FETCH_ERR_NULL_POINTER);
+    TEST_ASSERT_EQ(fetch_local_sing_box_config(nullptr, nullptr), FETCH_ERR_NULL_POINTER);
     buffer_destroy(&buf);
 }
 
 static void test_local_nonexistent_file(void) {
     Buffer buf = buffer_new(16);
-    TEST_ASSERT_EQ(fetch_local_sing_box_config("/tmp/definitely_not_existing_singcli_test_file.json", &buf), 1);
+    TEST_ASSERT_EQ(fetch_local_sing_box_config("/tmp/definitely_not_existing_singcli_test_file.json", &buf), FETCH_ERR_FILE_OPEN);
     TEST_ASSERT_EQ(buffer_size(&buf), (size_t) 0);
     buffer_destroy(&buf);
 }
@@ -50,10 +50,10 @@ static void test_local_empty_file(void) {
     TEST_ASSERT_EQ(create_temp_file(tmp_path, "", 0), 0);
 
     Buffer buf = buffer_new(16);
-    const int rc = fetch_local_sing_box_config(tmp_path, &buf);
+    const FetcherStatus rc = fetch_local_sing_box_config(tmp_path, &buf);
     unlink(tmp_path);
 
-    TEST_ASSERT_EQ(rc, 0);
+    TEST_ASSERT_EQ(rc, FETCH_OK);
     TEST_ASSERT_EQ(buffer_size(&buf), (size_t) 0);
     buffer_destroy(&buf);
 }
@@ -66,10 +66,10 @@ static void test_local_json_file(void) {
     TEST_ASSERT_EQ(create_temp_file(tmp_path, json, json_len), 0);
 
     Buffer buf = buffer_new(16);
-    const int rc = fetch_local_sing_box_config(tmp_path, &buf);
+    const FetcherStatus rc = fetch_local_sing_box_config(tmp_path, &buf);
     unlink(tmp_path);
 
-    TEST_ASSERT_EQ(rc, 0);
+    TEST_ASSERT_EQ(rc, FETCH_OK);
     TEST_ASSERT_EQ(buffer_size(&buf), json_len);
 
     char *content = buffer_get(&buf, 0, buffer_size(&buf));
@@ -95,10 +95,10 @@ static void test_local_multi_chunk_file(void) {
     }
 
     Buffer buf = buffer_new(64);
-    const int rc = fetch_local_sing_box_config(tmp_path, &buf);
+    const FetcherStatus rc = fetch_local_sing_box_config(tmp_path, &buf);
     unlink(tmp_path);
 
-    TEST_ASSERT_EQ(rc, 0);
+    TEST_ASSERT_EQ(rc, FETCH_OK);
     TEST_ASSERT_EQ(buffer_size(&buf), total_len);
     TEST_ASSERT(memcmp(buf.data, payload, total_len) == 0);
 
@@ -116,18 +116,18 @@ static void test_local_exceeds_buffer_max_capacity(void) {
     TEST_ASSERT(buf.data != nullptr);
     buf.size = BUFFER_MAX_CAPACITY - 4;
 
-    const int rc = fetch_local_sing_box_config(tmp_path, &buf);
+    const FetcherStatus rc = fetch_local_sing_box_config(tmp_path, &buf);
     unlink(tmp_path);
 
-    TEST_ASSERT_EQ(rc, 1);
+    TEST_ASSERT_EQ(rc, FETCH_ERR_BUFFER);
     buffer_destroy(&buf);
 }
 
 static void test_remote_invalid_args(void) {
     Buffer buf = buffer_new(16);
-    TEST_ASSERT_EQ(fetch_remote_sing_box_config(nullptr, &buf), 1);
-    TEST_ASSERT_EQ(fetch_remote_sing_box_config("https://example.com", nullptr), 1);
-    TEST_ASSERT_EQ(fetch_remote_sing_box_config(nullptr, nullptr), 1);
+    TEST_ASSERT_EQ(fetch_remote_sing_box_config(nullptr, &buf), FETCH_ERR_NULL_POINTER);
+    TEST_ASSERT_EQ(fetch_remote_sing_box_config("https://example.com", nullptr), FETCH_ERR_NULL_POINTER);
+    TEST_ASSERT_EQ(fetch_remote_sing_box_config(nullptr, nullptr), FETCH_ERR_NULL_POINTER);
     buffer_destroy(&buf);
 }
 
@@ -143,10 +143,10 @@ static void test_remote_via_file_url(void) {
     snprintf(file_url, sizeof(file_url), "file://%s", tmp_path);
 
     Buffer buf = buffer_new(16);
-    const int rc = fetch_remote_sing_box_config(file_url, &buf);
+    const FetcherStatus rc = fetch_remote_sing_box_config(file_url, &buf);
     unlink(tmp_path);
 
-    TEST_ASSERT_EQ(rc, 0);
+    TEST_ASSERT_EQ(rc, FETCH_OK);
     TEST_ASSERT_EQ(buffer_size(&buf), json_len);
 
     char *content = buffer_get(&buf, 0, buffer_size(&buf));
@@ -157,9 +157,28 @@ static void test_remote_via_file_url(void) {
 
 static void test_remote_nonexistent_file_url(void) {
     Buffer buf = buffer_new(16);
-    const int rc = fetch_remote_sing_box_config("file:///tmp/definitely_not_existing_singcli_curl.json", &buf);
-    TEST_ASSERT_EQ(rc, 1);
+    const FetcherStatus rc = fetch_remote_sing_box_config("file:///tmp/definitely_not_existing_singcli_curl.json", &buf);
+    TEST_ASSERT_EQ(rc, FETCH_ERR_NETWORK);
     TEST_ASSERT_EQ(buffer_size(&buf), (size_t) 0);
+    buffer_destroy(&buf);
+}
+
+static void test_remote_exceeds_buffer_max_capacity(void) {
+    const char *extra = "0123456789abcdef";
+    char tmp_path[] = "/tmp/singcli_test_curl_overflow_XXXXXX";
+    TEST_ASSERT_EQ(create_temp_file(tmp_path, extra, strlen(extra)), 0);
+
+    char file_url[256];
+    snprintf(file_url, sizeof(file_url), "file://%s", tmp_path);
+
+    Buffer buf = buffer_new(BUFFER_MAX_CAPACITY);
+    TEST_ASSERT(buf.data != nullptr);
+    buf.size = BUFFER_MAX_CAPACITY - 4;
+
+    const FetcherStatus rc = fetch_remote_sing_box_config(file_url, &buf);
+    unlink(tmp_path);
+
+    TEST_ASSERT_EQ(rc, FETCH_ERR_BUFFER);
     buffer_destroy(&buf);
 }
 
@@ -173,5 +192,6 @@ int main(void) {
     RUN_TEST(test_remote_invalid_args);
     RUN_TEST(test_remote_via_file_url);
     RUN_TEST(test_remote_nonexistent_file_url);
+    RUN_TEST(test_remote_exceeds_buffer_max_capacity);
     TEST_SUMMARY();
 }
