@@ -17,6 +17,7 @@
 //     JSON_ERR_OUT_OF_MEMORY = -4,
 //     JSON_ERR_EXEC = -5,
 //     JSON_ERR_CHECK_FAILED = -6,
+//     JSON_ERR_INVALID_STRUCTURE = -7,
 // } JsonStatus;
 
 /*
@@ -41,10 +42,10 @@ static int set_fd_flag(const int fd, const int cmd_get, const int cmd_set, const
 }
 
 /*
- * 使用 yyjson 对 config 缓冲区做轻量 JSON 语法校验（兼容注释与尾随逗号，不支持 UTF-8 BOM）。
+ * 辅助函数：使用 yyjson 解析 config 缓冲区，成功时通过 doc_out 返回文档句柄（调用方负责 yyjson_doc_free）。
  */
-JsonStatus validate_json_syntax(const Buffer *config, Buffer *err_out) {
-    if (config == nullptr) {
+static JsonStatus parse_json_doc(const Buffer *config, yyjson_doc **doc_out, Buffer *err_out) {
+    if (config == nullptr || doc_out == nullptr) {
         append_error_message(err_out, "invalid argument: config is null");
         return JSON_ERR_NULL_POINTER;
     }
@@ -78,6 +79,20 @@ JsonStatus validate_json_syntax(const Buffer *config, Buffer *err_out) {
             return JSON_ERR_EMPTY;
         }
         return JSON_ERR_SYNTAX;
+    }
+
+    *doc_out = doc;
+    return JSON_OK;
+}
+
+/*
+ * 使用 yyjson 对 config 缓冲区做轻量 JSON 语法校验（兼容注释与尾随逗号，不支持 UTF-8 BOM）。
+ */
+JsonStatus validate_json_syntax(const Buffer *config, Buffer *err_out) {
+    yyjson_doc *doc = nullptr;
+    const JsonStatus status = parse_json_doc(config, &doc, err_out);
+    if (status != JSON_OK) {
+        return status;
     }
 
     // 仅做语法校验，解析成功后立即释放文档树
@@ -324,4 +339,42 @@ JsonStatus validate_sing_box_config(const Buffer *config, Buffer *err_out) {
     }
 
     return JSON_ERR_CHECK_FAILED;
+}
+
+/*
+ * 完整配置校验：先用 yyjson 检查语法及必填顶层字段（非空 inbounds 与 outbounds 数组），
+ * 再调用 validate_sing_box_config() 由 sing-box 完成协议与字段合法性检查。
+ */
+JsonStatus check_sing_box_config(const Buffer *config, Buffer *err_out) {
+    yyjson_doc *doc = nullptr;
+    const JsonStatus parse_status = parse_json_doc(config, &doc, err_out);
+    if (parse_status != JSON_OK) {
+        return parse_status;
+    }
+
+    yyjson_val *root = yyjson_doc_get_root(doc);
+    if (!yyjson_is_obj(root)) {
+        append_error_message(err_out, "config root must be a json object");
+        yyjson_doc_free(doc);
+        return JSON_ERR_INVALID_STRUCTURE;
+    }
+
+    // 可运行的 sing-box 配置必须包含至少一个 inbound 与至少一个 outbound
+    yyjson_val *inbounds = yyjson_obj_get(root, "inbounds");
+    if (!yyjson_is_arr(inbounds) || yyjson_arr_size(inbounds) == 0) {
+        append_error_message(err_out, "config must contain a non-empty \"inbounds\" array");
+        yyjson_doc_free(doc);
+        return JSON_ERR_INVALID_STRUCTURE;
+    }
+
+    yyjson_val *outbounds = yyjson_obj_get(root, "outbounds");
+    if (!yyjson_is_arr(outbounds) || yyjson_arr_size(outbounds) == 0) {
+        append_error_message(err_out, "config must contain a non-empty \"outbounds\" array");
+        yyjson_doc_free(doc);
+        return JSON_ERR_INVALID_STRUCTURE;
+    }
+
+    // 结构检查通过后立即释放文档树，再交由 sing-box 做深度校验
+    yyjson_doc_free(doc);
+    return validate_sing_box_config(config, err_out);
 }
