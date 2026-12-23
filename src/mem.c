@@ -1,5 +1,4 @@
 #include "mem.h"
-#include <assert.h>
 #include <string.h>
 
 // typedef struct {
@@ -8,59 +7,69 @@
 //     size_t size;
 // } Buffer;
 
+// typedef enum {
+//     BUF_OK = 0,
+//     BUF_ERR_NULL_POINTER = -1,
+//     BUF_ERR_OUT_OF_MEMORY = -2,
+//     BUF_ERR_INVALID_SIZE = -3,
+// } BufferStatus;
+
 // 创建新缓冲区
 Buffer buffer_new(const size_t init_capacity) {
-    // 创建结构体
-    Buffer buf;
-    buf.data = malloc(init_capacity);
-    // 如果内存分配失败，全部初始化为空
-    if (buf.data == nullptr) {
-        buf.capacity = 0;
-        buf.size = 0;
-    } else {
-        buf.capacity = init_capacity;
-        buf.size = 0;
+    Buffer buf = {.data = nullptr, .capacity = 0, .size = 0};
+
+    if (init_capacity == 0 || init_capacity > BUFFER_MAX_CAPACITY) {
+        return buf;
     }
+
+    buf.data = malloc(init_capacity);
+    if (buf.data == nullptr) {
+        return buf;
+    }
+    buf.capacity = init_capacity;
     return buf;
 }
 
 // 获取缓冲区容量
 size_t buffer_capacity(const Buffer *buf) {
-    assert(buf != nullptr);
+    if (buf == nullptr) {
+        return 0;
+    }
     return buf->capacity;
 }
 
 // 获取缓冲区占用大小
 size_t buffer_size(const Buffer *buf) {
-    assert(buf != nullptr);
+    if (buf == nullptr) {
+        return 0;
+    }
     return buf->size;
 }
 
 // 销毁缓冲区
-int buffer_destroy(Buffer *buf) {
-    // 如果传入空指针返回 0
+BufferStatus buffer_destroy(Buffer *buf) {
     if (buf == nullptr) {
-        return 0;
+        return BUF_ERR_NULL_POINTER;
     }
     free(buf->data);
     buf->data = nullptr;
     buf->capacity = 0;
     buf->size = 0;
-    return 0;
+    return BUF_OK;
 }
 
 // 自动扩容缓冲区
-int buffer_extend(Buffer *buf, const size_t needed_capacity) {
+BufferStatus buffer_extend(Buffer *buf, const size_t needed_capacity) {
     if (buf == nullptr) {
-        return -1;
+        return BUF_ERR_NULL_POINTER;
     }
 
     if (needed_capacity > BUFFER_MAX_CAPACITY) {
-        return -1;
+        return BUF_ERR_INVALID_SIZE;
     }
 
     if (buf->capacity >= needed_capacity) {
-        return 0;
+        return BUF_OK;
     }
 
     size_t new_capacity = buf->capacity;
@@ -78,84 +87,82 @@ int buffer_extend(Buffer *buf, const size_t needed_capacity) {
 
     unsigned char *pb = realloc(buf->data, new_capacity);
     if (pb == nullptr) {
-        return -1;
+        return BUF_ERR_OUT_OF_MEMORY;
     }
 
     buf->capacity = new_capacity;
     buf->data = pb;
-    return 0;
+    return BUF_OK;
 }
 
 // 追加写入缓冲区
-int buffer_append(Buffer *buf, const unsigned char *data, const size_t len) {
+BufferStatus buffer_append(Buffer *buf, const unsigned char *data, const size_t len) {
 
     if (buf == nullptr) {
-        return -1;
+        return BUF_ERR_NULL_POINTER;
     }
 
     if (len == 0) {
-        return 0;
+        return BUF_OK;
     }
 
     if (data == nullptr) {
-        return -1;
+        return BUF_ERR_NULL_POINTER;
     }
 
     if (len > BUFFER_MAX_CAPACITY || buf->size > BUFFER_MAX_CAPACITY - len) {
-        return -1;
+        return BUF_ERR_INVALID_SIZE;
     }
     const size_t needed = buf->size + len;
 
-    if (buffer_extend(buf, needed) != 0) {
-        return -1;
+    const BufferStatus extend_status = buffer_extend(buf, needed);
+    if (extend_status != BUF_OK) {
+        return extend_status;
     }
 
     memcpy(buf->data + buf->size, data, len);
     buf->size += len;
 
-    return 0;
+    return BUF_OK;
 }
 
 // 插入写入函数
-int buffer_insert(Buffer *buf, const size_t index, const unsigned char *data, const size_t len) {
+BufferStatus buffer_insert(Buffer *buf, const size_t index, const unsigned char *data, const size_t len) {
     if (buf == nullptr) {
-        return -1;
+        return BUF_ERR_NULL_POINTER;
     }
 
     if (len == 0) {
-        return 0;
+        return BUF_OK;
     }
 
     if (data == nullptr) {
-        return -1;
+        return BUF_ERR_NULL_POINTER;
     }
 
     if (index > buf->size) {
-        return -1;
+        return BUF_ERR_INVALID_SIZE;
     }
 
     if (index == buf->size) {
-        if (buffer_append(buf, data, len) != 0) {
-            return -1;
-        } else {
-            return 0;
-        }
+        return buffer_append(buf, data, len);
     }
 
     if (len > BUFFER_MAX_CAPACITY || buf->size > BUFFER_MAX_CAPACITY - len) {
-        return -1;
+        return BUF_ERR_INVALID_SIZE;
     }
 
     const size_t needed = buf->size + len;
 
-    if (buffer_extend(buf, needed) != 0) {
-        return -1;
+    const BufferStatus extend_status = buffer_extend(buf, needed);
+    if (extend_status != BUF_OK) {
+        return extend_status;
     }
 
     memmove(buf->data + index + len, buf->data + index, buf->size - index);
     memcpy(buf->data + index, data, len);
     buf->size += len;
-    return 0;
+    return BUF_OK;
 }
 
 // 获取缓冲区内容
@@ -181,27 +188,27 @@ char *buffer_get(const Buffer *buf, const size_t index, const size_t len) {
 }
 
 // 缓冲区收缩
-int buffer_shrink(Buffer *buf) {
+BufferStatus buffer_shrink(Buffer *buf) {
     if (buf == nullptr) {
-        return -1;
+        return BUF_ERR_NULL_POINTER;
     }
 
     if (buf->size == buf->capacity) {
-        return 0;
+        return BUF_OK;
     }
 
     if (buf->size == 0) {
         free(buf->data);
         buf->data = nullptr;
         buf->capacity = 0;
-        return 0;
+        return BUF_OK;
     }
 
     unsigned char *temp_buf = realloc(buf->data, buf->size);
     if (temp_buf == nullptr) {
-        return -1;
+        return BUF_ERR_OUT_OF_MEMORY;
     }
     buf->data = temp_buf;
     buf->capacity = buf->size;
-    return 0;
+    return BUF_OK;
 }
