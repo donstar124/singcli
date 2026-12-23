@@ -5,7 +5,7 @@
 
 int main(int argc, char *argv[]) {
     char config_path[PATH_MAX];
-    if (sing_box_path(config_path, sizeof(config_path)) != PATH_OK) {
+    if (singcli_path(PATH_CONFIG_CURRENT, config_path, sizeof(config_path)) != PATH_OK) {
         return EXIT_FAILURE;
     }
     printf("%s", config_path);
