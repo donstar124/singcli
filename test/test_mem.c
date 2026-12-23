@@ -4,6 +4,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+/*
+ * 测试 buffer_new() 与 buffer_destroy()：
+ * 验证正常分配/释放、重复销毁幂等性、nullptr 销毁错误码，以及 0 / 超上限 / 等于上限的容量边界。
+ */
 static void test_buffer_new_and_destroy(void) {
     // 正常创建与销毁
     Buffer buf = buffer_new(16);
@@ -42,6 +46,10 @@ static void test_buffer_new_and_destroy(void) {
     TEST_ASSERT_EQ(buffer_destroy(&max_buf), BUF_OK);
 }
 
+/*
+ * 测试 buffer_capacity() 与 buffer_size()：
+ * 验证 nullptr 输入返回 0，以及创建和写入数据后容量与占用长度的正确性。
+ */
 static void test_buffer_capacity_and_size(void) {
     TEST_ASSERT_EQ(buffer_capacity(nullptr), (size_t) 0);
     TEST_ASSERT_EQ(buffer_size(nullptr), (size_t) 0);
@@ -56,6 +64,10 @@ static void test_buffer_capacity_and_size(void) {
     buffer_destroy(&buf);
 }
 
+/*
+ * 测试 buffer_extend()：
+ * 验证无需扩容、倍增扩容与数据保留、超上限保护、精确扩至 BUFFER_MAX_CAPACITY、nullptr 错误及空缓冲区扩容。
+ */
 static void test_buffer_extend(void) {
     Buffer buf = buffer_new(4);
     TEST_ASSERT(buf.data != nullptr);
@@ -95,6 +107,10 @@ static void test_buffer_extend(void) {
     buffer_destroy(&empty);
 }
 
+/*
+ * 测试 buffer_append()：
+ * 验证连续追加与自动扩容、len == 0 空操作、空指针与超上限错误码，以及包含 '\0' 的二进制数据追加。
+ */
 static void test_buffer_append(void) {
     Buffer buf = buffer_new(4);
 
@@ -134,6 +150,10 @@ static void test_buffer_append(void) {
     buffer_destroy(&buf);
 }
 
+/*
+ * 测试 buffer_insert()：
+ * 验证空缓冲区/头部/中间/尾部插入、len == 0 空操作、空指针、index 越界及超上限保护。
+ */
 static void test_buffer_insert(void) {
     Buffer buf = buffer_new(4);
 
@@ -169,6 +189,10 @@ static void test_buffer_insert(void) {
     buffer_destroy(&buf);
 }
 
+/*
+ * 测试 buffer_get()：
+ * 验证中间切片、零长度切片、含内嵌 '\0' 的二进制切片拷贝，以及越界/整数溢出/nullptr/空数据缓冲区返回 nullptr。
+ */
 static void test_buffer_get(void) {
     Buffer buf = buffer_new(16);
     TEST_ASSERT_EQ(buffer_append(&buf, (const unsigned char *) "abcdef", 6), BUF_OK);
@@ -204,6 +228,10 @@ static void test_buffer_get(void) {
     TEST_ASSERT(buffer_get(&buf, 0, 0) == nullptr);
 }
 
+/*
+ * 测试 buffer_shrink()：
+ * 验证收缩至实际长度、size == capacity 无操作、size == 0 时释放置空与幂等收缩，以及 nullptr 错误码。
+ */
 static void test_buffer_shrink(void) {
     Buffer buf = buffer_new(64);
     TEST_ASSERT_EQ(buffer_append(&buf, (const unsigned char *) "abc", 3), BUF_OK);

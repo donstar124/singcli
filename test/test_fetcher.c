@@ -6,7 +6,9 @@
 #include <string.h>
 #include <unistd.h>
 
-// 创建临时文件并写入内容，返回 0 表示成功，path_out 中保存实际路径
+/*
+ * 辅助函数：按模板创建临时文件并写入指定内容，返回 0 表示成功，path_template 会被替换为实际路径。
+ */
 static int create_temp_file(char *path_template, const void *data, const size_t len) {
     const int fd = mkstemp(path_template);
     if (fd < 0) {
@@ -30,6 +32,10 @@ static int create_temp_file(char *path_template, const void *data, const size_t 
     return 0;
 }
 
+/*
+ * 测试 fetch_local_sing_box_config() 的空指针参数校验：
+ * path 或 buf 为 nullptr 时应返回 FETCH_ERR_NULL_POINTER。
+ */
 static void test_local_invalid_args(void) {
     Buffer buf = buffer_new(16);
     TEST_ASSERT_EQ(fetch_local_sing_box_config(nullptr, &buf), FETCH_ERR_NULL_POINTER);
@@ -38,6 +44,10 @@ static void test_local_invalid_args(void) {
     buffer_destroy(&buf);
 }
 
+/*
+ * 测试读取不存在的本地文件：
+ * 应返回 FETCH_ERR_FILE_OPEN，且目标缓冲区保持为空。
+ */
 static void test_local_nonexistent_file(void) {
     Buffer buf = buffer_new(16);
     TEST_ASSERT_EQ(fetch_local_sing_box_config("/tmp/definitely_not_existing_singcli_test_file.json", &buf), FETCH_ERR_FILE_OPEN);
@@ -45,6 +55,10 @@ static void test_local_nonexistent_file(void) {
     buffer_destroy(&buf);
 }
 
+/*
+ * 测试读取本地空文件：
+ * 应返回 FETCH_OK，且缓冲区写入长度为 0。
+ */
 static void test_local_empty_file(void) {
     char tmp_path[] = "/tmp/singcli_test_empty_XXXXXX";
     TEST_ASSERT_EQ(create_temp_file(tmp_path, "", 0), 0);
@@ -58,6 +72,10 @@ static void test_local_empty_file(void) {
     buffer_destroy(&buf);
 }
 
+/*
+ * 测试读取标准本地 JSON 配置文件：
+ * 验证返回 FETCH_OK，且写入缓冲区的字节长度与内容与原文件完全一致。
+ */
 static void test_local_json_file(void) {
     const char *json = "{\"log\":{\"level\":\"info\"},\"outbounds\":[{\"type\":\"direct\"}]}\n";
     const size_t json_len = strlen(json);
@@ -78,6 +96,10 @@ static void test_local_json_file(void) {
     buffer_destroy(&buf);
 }
 
+/*
+ * 测试读取超过单次 4 KiB 分块大小的本地大文件（10 KiB）：
+ * 验证多轮 fread 分块读取、Buffer 自动扩容及完整字节一致性。
+ */
 static void test_local_multi_chunk_file(void) {
     // 10 KB 内容，验证跨 4 KB 分块读取与自动扩容
     const size_t total_len = 10 * 1024;
@@ -106,6 +128,10 @@ static void test_local_multi_chunk_file(void) {
     buffer_destroy(&buf);
 }
 
+/*
+ * 测试本地文件读取超出 BUFFER_MAX_CAPACITY 上限：
+ * 缓冲区接近满载时再读取文件应触发上限保护并返回 FETCH_ERR_BUFFER。
+ */
 static void test_local_exceeds_buffer_max_capacity(void) {
     const char *extra = "0123456789abcdef";
     char tmp_path[] = "/tmp/singcli_test_overflow_XXXXXX";
@@ -123,6 +149,10 @@ static void test_local_exceeds_buffer_max_capacity(void) {
     buffer_destroy(&buf);
 }
 
+/*
+ * 测试 fetch_remote_sing_box_config() 的空指针参数校验：
+ * url 或 buf 为 nullptr 时应返回 FETCH_ERR_NULL_POINTER。
+ */
 static void test_remote_invalid_args(void) {
     Buffer buf = buffer_new(16);
     TEST_ASSERT_EQ(fetch_remote_sing_box_config(nullptr, &buf), FETCH_ERR_NULL_POINTER);
@@ -131,6 +161,10 @@ static void test_remote_invalid_args(void) {
     buffer_destroy(&buf);
 }
 
+/*
+ * 测试通过 file:// URL 离线拉取配置：
+ * 验证 libcurl 请求、buffer_write_callback 流式写入与 Buffer 内容完整性。
+ */
 static void test_remote_via_file_url(void) {
     // 使用 file:// URL 离线验证 libcurl 与 buffer_write_callback 的完整链路
     const char *json = "{\"inbounds\":[],\"outbounds\":[{\"type\":\"direct\"}]}";
@@ -155,6 +189,10 @@ static void test_remote_via_file_url(void) {
     buffer_destroy(&buf);
 }
 
+/*
+ * 测试拉取不存在的 file:// URL：
+ * 应返回 FETCH_ERR_NETWORK，且目标缓冲区保持为空。
+ */
 static void test_remote_nonexistent_file_url(void) {
     Buffer buf = buffer_new(16);
     const FetcherStatus rc = fetch_remote_sing_box_config("file:///tmp/definitely_not_existing_singcli_curl.json", &buf);
@@ -163,6 +201,10 @@ static void test_remote_nonexistent_file_url(void) {
     buffer_destroy(&buf);
 }
 
+/*
+ * 测试远程拉取写入超出 BUFFER_MAX_CAPACITY 上限：
+ * 验证回调返回 0 触发 CURLE_WRITE_ERROR 后，正确映射为 FETCH_ERR_BUFFER。
+ */
 static void test_remote_exceeds_buffer_max_capacity(void) {
     const char *extra = "0123456789abcdef";
     char tmp_path[] = "/tmp/singcli_test_curl_overflow_XXXXXX";
