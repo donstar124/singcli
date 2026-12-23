@@ -19,7 +19,8 @@ typedef enum {
  *   err_out - 可选的错误信息输出缓冲区；传入 nullptr 表示不收集错误详情
  *
  * 行为:
- *   - 支持标准 JSON 以及 sing-box 常用的 JSONC 特性（注释、尾随逗号与 UTF-8 BOM）。
+ *   - 支持标准 JSON 以及 sing-box 支持的 JSONC 特性（注释与尾随逗号）。
+ *   - 与 sing-box 行为保持一致，不支持带 UTF-8 BOM 的配置（含 BOM 将返回 JSON_ERR_SYNTAX）。
  *   - 校验失败且 err_out 非空时，会将错误描述（含出错字节位置）追加写入 err_out。
  *   - 不会修改 config 中的数据。
  *

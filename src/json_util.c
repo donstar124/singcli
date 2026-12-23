@@ -22,7 +22,7 @@ static void append_error_message(Buffer *err_out, const char *msg) {
 }
 
 /*
- * 使用 yyjson 对 config 缓冲区做轻量 JSON 语法校验（兼容注释、尾随逗号与 UTF-8 BOM）。
+ * 使用 yyjson 对 config 缓冲区做轻量 JSON 语法校验（兼容注释与尾随逗号，不支持 UTF-8 BOM）。
  */
 JsonStatus validate_json_syntax(const Buffer *config, Buffer *err_out) {
     if (config == nullptr) {
@@ -35,10 +35,10 @@ JsonStatus validate_json_syntax(const Buffer *config, Buffer *err_out) {
         return JSON_ERR_EMPTY;
     }
 
-    // 启用 sing-box 配置常见的 JSONC 特性（不开启 YYJSON_READ_INSITU，确保不修改 config->data）
+    // 启用 sing-box 支持的 JSONC 特性；不开启 YYJSON_READ_ALLOW_BOM（sing-box 不支持 BOM）
+    // 且不开启 YYJSON_READ_INSITU，确保不修改 config->data
     const yyjson_read_flag flags = YYJSON_READ_ALLOW_COMMENTS
-                                   | YYJSON_READ_ALLOW_TRAILING_COMMAS
-                                   | YYJSON_READ_ALLOW_BOM;
+                                   | YYJSON_READ_ALLOW_TRAILING_COMMAS;
 
     yyjson_read_err err = {0};
     // yyjson_read_opts 未设置 YYJSON_READ_INSITU 时保证只读，此处仅去除 const 以匹配其接口签名
