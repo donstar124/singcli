@@ -1,5 +1,5 @@
-#ifndef DEMO_TEST_COMMON_H
-#define DEMO_TEST_COMMON_H
+#ifndef SINGCLI_TEST_COMMON_H
+#define SINGCLI_TEST_COMMON_H
 
 #include <stdio.h>
 #include <string.h>
@@ -62,4 +62,4 @@ static int g_current_test_failed = 0;
         return g_tests_failed == 0 ? 0 : 1;                                   \
     } while (0)
 
-#endif //DEMO_TEST_COMMON_H
+#endif //SINGCLI_TEST_COMMON_H

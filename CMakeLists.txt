@@ -1,19 +1,19 @@
 cmake_minimum_required(VERSION 4.4)
-project(demo C)
+project(singcli C)
 
 set(CMAKE_C_STANDARD 23)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 
 find_package(CURL REQUIRED)
 
-add_executable(demo src/main.c
+add_executable(singcli src/main.c
         src/path_util.c
         src/fetcher.c
         src/yyjson.c
         src/json_util.c
         src/mem.c)
-target_include_directories(demo PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
-target_link_libraries(demo PRIVATE CURL::libcurl)
+target_include_directories(singcli PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_link_libraries(singcli PRIVATE CURL::libcurl)
 
 # 启用 CTest 单元测试
 enable_testing()

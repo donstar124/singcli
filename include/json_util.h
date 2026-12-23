@@ -1,4 +1,4 @@
-#ifndef DEMO_JSON_UTIL_H
-#define DEMO_JSON_UTIL_H
+#ifndef SINGCLI_JSON_UTIL_H
+#define SINGCLI_JSON_UTIL_H
 
-#endif //DEMO_JSON_UTIL_H
+#endif //SINGCLI_JSON_UTIL_H

@@ -1,5 +1,5 @@
-#ifndef DEMO_MEM_H
-#define DEMO_MEM_H
+#ifndef SINGCLI_MEM_H
+#define SINGCLI_MEM_H
 
 #ifndef BUFFER_MAX_CAPACITY
 #define BUFFER_MAX_CAPACITY (1024 * 1024)
@@ -31,4 +31,4 @@ char *buffer_get(const Buffer *buf, size_t index, size_t len);
 
 int buffer_shrink(Buffer *buf);
 
-#endif //DEMO_MEM_H
+#endif //SINGCLI_MEM_H

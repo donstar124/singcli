@@ -1,8 +1,8 @@
-#ifndef DEMO_PATH_UTIL_H
-#define DEMO_PATH_UTIL_H
+#ifndef SINGCLI_PATH_UTIL_H
+#define SINGCLI_PATH_UTIL_H
 
 #include <stdlib.h>
 
 int sing_box_path(char *out, size_t max_length);
 
-#endif //DEMO_PATH_UTIL_H
+#endif //SINGCLI_PATH_UTIL_H
