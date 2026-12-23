@@ -11,7 +11,8 @@ add_executable(singcli src/main.c
         src/fetcher.c
         src/yyjson.c
         src/sb_config.c
-        src/mem.c)
+        src/mem.c
+        src/config.c)
 target_include_directories(singcli PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_link_libraries(singcli PRIVATE CURL::libcurl)
 

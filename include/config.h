@@ -1,0 +1,4 @@
+#ifndef SINGCLI_CONFIG_H
+#define SINGCLI_CONFIG_H
+
+#endif //SINGCLI_CONFIG_H
