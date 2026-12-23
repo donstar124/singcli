@@ -4,8 +4,11 @@
 #include <stdlib.h>
 #include <string.h>
 
-/*
- * 辅助函数：根据 C 字符串内容构造 Buffer，调用方负责调用 buffer_destroy()。
+/**
+ * @brief 辅助函数：根据 C 字符串内容构造 Buffer。
+ *
+ * @param s 以 '\0' 结尾的源字符串。
+ * @return 初始化并填充完成的 Buffer（调用方负责调用 buffer_destroy()）。
  */
 static Buffer make_buffer_from_str(const char *s) {
     const size_t len = strlen(s);
@@ -16,8 +19,9 @@ static Buffer make_buffer_from_str(const char *s) {
     return buf;
 }
 
-/*
- * 测试 validate_json_syntax() 的空指针与空输入处理：
+/**
+ * @brief 测试 validate_json_syntax() 的空指针与空输入处理。
+ *
  * 验证 nullptr 返回 JSON_ERR_NULL_POINTER，空缓冲区和纯空白内容返回 JSON_ERR_EMPTY。
  */
 static void test_validate_json_syntax_invalid_and_empty(void) {
@@ -42,8 +46,9 @@ static void test_validate_json_syntax_invalid_and_empty(void) {
     buffer_destroy(&ws);
 }
 
-/*
- * 测试 validate_json_syntax() 对标准 JSON 与 JSONC 的支持：
+/**
+ * @brief 测试 validate_json_syntax() 对标准 JSON 与 JSONC 的支持。
+ *
  * 验证标准对象、数组以及带单行/多行注释和尾随逗号的配置均返回 JSON_OK。
  */
 static void test_validate_json_syntax_valid_and_jsonc(void) {
@@ -63,8 +68,9 @@ static void test_validate_json_syntax_valid_and_jsonc(void) {
     buffer_destroy(&with_comments);
 }
 
-/*
- * 测试 validate_json_syntax() 对非法语法与 UTF-8 BOM 的拦截：
+/**
+ * @brief 测试 validate_json_syntax() 对非法语法与 UTF-8 BOM 的拦截。
+ *
  * 验证坏语法返回 JSON_ERR_SYNTAX 并向 err_out 写入出错位置，且带 UTF-8 BOM 的输入同样返回 JSON_ERR_SYNTAX。
  */
 static void test_validate_json_syntax_errors_and_bom(void) {
@@ -87,8 +93,9 @@ static void test_validate_json_syntax_errors_and_bom(void) {
     buffer_destroy(&bom);
 }
 
-/*
- * 测试 validate_sing_box_config() 的空指针与空缓冲参数校验：
+/**
+ * @brief 测试 validate_sing_box_config() 的空指针与空缓冲参数校验。
+ *
  * 验证 nullptr 返回 JSON_ERR_NULL_POINTER，空缓冲区返回 JSON_ERR_EMPTY。
  */
 static void test_validate_sing_box_config_invalid_and_empty(void) {
@@ -99,8 +106,9 @@ static void test_validate_sing_box_config_invalid_and_empty(void) {
     buffer_destroy(&empty);
 }
 
-/*
- * 测试 validate_sing_box_config() 调用外部 sing-box 的校验链路：
+/**
+ * @brief 测试 validate_sing_box_config() 调用外部 sing-box 的校验链路。
+ *
  * 验证合法配置与大配置（>64 KiB，防管道死锁）返回 JSON_OK，协议错误返回 JSON_ERR_CHECK_FAILED 并捕获 stderr。
  */
 static void test_validate_sing_box_config_valid_and_invalid(void) {
@@ -137,8 +145,9 @@ static void test_validate_sing_box_config_valid_and_invalid(void) {
     buffer_destroy(&big);
 }
 
-/*
- * 测试 PATH 中找不到 sing-box 时的错误区分：
+/**
+ * @brief 测试 PATH 中找不到 sing-box 时的错误区分。
+ *
  * 临时清空 PATH 后调用 validate_sing_box_config()，应精确返回 JSON_ERR_EXEC 而非 JSON_ERR_CHECK_FAILED。
  */
 static void test_validate_sing_box_config_missing_binary(void) {
@@ -167,8 +176,9 @@ static void test_validate_sing_box_config_missing_binary(void) {
     buffer_destroy(&cfg);
 }
 
-/*
- * 测试 check_sing_box_config() 的顶层结构检查：
+/**
+ * @brief 测试 check_sing_box_config() 的顶层结构检查。
+ *
  * 验证空对象 {}、非对象根 []、缺失或空的 inbounds / outbounds 数组均被拦截并返回 JSON_ERR_INVALID_STRUCTURE。
  */
 static void test_check_sing_box_config_structure_checks(void) {
@@ -193,8 +203,9 @@ static void test_check_sing_box_config_structure_checks(void) {
     }
 }
 
-/*
- * 测试 check_sing_box_config() 的完整校验流程：
+/**
+ * @brief 测试 check_sing_box_config() 的完整校验流程。
+ *
  * 依次验证语法错误（JSON_ERR_SYNTAX）、结构完整但协议非法（JSON_ERR_CHECK_FAILED）以及完整合法配置（JSON_OK）。
  */
 static void test_check_sing_box_config_full_pipeline(void) {
@@ -228,8 +239,9 @@ static void test_check_sing_box_config_full_pipeline(void) {
     buffer_destroy(&ok);
 }
 
-/*
- * 测试 remove_all_inbounds()：
+/**
+ * @brief 测试 remove_all_inbounds()。
+ *
  * 验证清空已有 inbounds、无 inbounds 键时新增空数组 []、保留其他字段，以及非法参数/非对象根/语法错误保护。
  */
 static void test_remove_all_inbounds(void) {

@@ -21,8 +21,11 @@
 //     JSON_ERR_BUFFER = -8,
 // } JsonStatus;
 
-/*
- * 辅助函数：若 err_out 非空，则将错误文本追加写入 err_out。
+/**
+ * @brief 辅助函数：若 err_out 非空，则将错误文本追加写入 err_out。
+ *
+ * @param err_out 目标错误信息缓冲区，允许为 nullptr。
+ * @param msg     待追加的以 '\0' 结尾错误描述字符串。
  */
 static void append_error_message(Buffer *err_out, const char *msg) {
     if (err_out == nullptr || msg == nullptr) {
@@ -31,8 +34,14 @@ static void append_error_message(Buffer *err_out, const char *msg) {
     (void) buffer_append(err_out, (const unsigned char *) msg, strlen(msg));
 }
 
-/*
- * 辅助函数：为文件描述符附加指定标志（如 O_NONBLOCK 或 FD_CLOEXEC）。
+/**
+ * @brief 辅助函数：为文件描述符附加指定标志（如 O_NONBLOCK 或 FD_CLOEXEC）。
+ *
+ * @param fd      目标文件描述符。
+ * @param cmd_get 读取标志的 fcntl 命令（如 F_GETFL / F_GETFD）。
+ * @param cmd_set 设置标志的 fcntl 命令（如 F_SETFL / F_SETFD）。
+ * @param flag    需要附加的标志位。
+ * @return fcntl 执行结果，失败时返回 -1。
  */
 static int set_fd_flag(const int fd, const int cmd_get, const int cmd_set, const int flag) {
     const int cur = fcntl(fd, cmd_get);
@@ -42,8 +51,13 @@ static int set_fd_flag(const int fd, const int cmd_get, const int cmd_set, const
     return fcntl(fd, cmd_set, cur | flag);
 }
 
-/*
- * 辅助函数：使用 yyjson 解析 config 缓冲区，成功时通过 doc_out 返回文档句柄（调用方负责 yyjson_doc_free）。
+/**
+ * @brief 辅助函数：使用 yyjson 解析 config 缓冲区，成功时通过 doc_out 返回文档句柄。
+ *
+ * @param config  待解析的配置缓冲区。
+ * @param doc_out 接收解析后 yyjson_doc * 的输出指针（调用方负责调用 yyjson_doc_free()）。
+ * @param err_out 可选错误信息输出缓冲区。
+ * @return 解析状态码 JsonStatus。
  */
 static JsonStatus parse_json_doc(const Buffer *config, yyjson_doc **doc_out, Buffer *err_out) {
     if (config == nullptr || doc_out == nullptr) {
@@ -86,8 +100,8 @@ static JsonStatus parse_json_doc(const Buffer *config, yyjson_doc **doc_out, Buf
     return JSON_OK;
 }
 
-/*
- * 使用 yyjson 对 config 缓冲区做轻量 JSON 语法校验（兼容注释与尾随逗号，不支持 UTF-8 BOM）。
+/**
+ * @brief 使用 yyjson 对 config 缓冲区做轻量 JSON 语法校验（兼容注释与尾随逗号，不支持 UTF-8 BOM）。
  */
 JsonStatus validate_json_syntax(const Buffer *config, Buffer *err_out) {
     yyjson_doc *doc = nullptr;
@@ -101,8 +115,8 @@ JsonStatus validate_json_syntax(const Buffer *config, Buffer *err_out) {
     return JSON_OK;
 }
 
-/*
- * 通过子进程执行 "sing-box check --disable-color -c stdin"，将 config 通过管道写入并收集诊断输出。
+/**
+ * @brief 通过子进程执行 "sing-box check --disable-color -c stdin"，将 config 通过管道写入并收集诊断输出。
  */
 JsonStatus validate_sing_box_config(const Buffer *config, Buffer *err_out) {
     if (config == nullptr) {
@@ -342,9 +356,9 @@ JsonStatus validate_sing_box_config(const Buffer *config, Buffer *err_out) {
     return JSON_ERR_CHECK_FAILED;
 }
 
-/*
- * 完整配置校验：先用 yyjson 检查语法及必填顶层字段（非空 inbounds 与 outbounds 数组），
- * 再调用 validate_sing_box_config() 由 sing-box 完成协议与字段合法性检查。
+/**
+ * @brief 完整配置校验：先用 yyjson 检查语法及必填顶层字段（非空 inbounds 与 outbounds 数组），
+ *        再调用 validate_sing_box_config() 由 sing-box 完成协议与字段合法性检查。
  */
 JsonStatus check_sing_box_config(const Buffer *config, Buffer *err_out) {
     yyjson_doc *doc = nullptr;
@@ -380,9 +394,15 @@ JsonStatus check_sing_box_config(const Buffer *config, Buffer *err_out) {
     return validate_sing_box_config(config, err_out);
 }
 
-/*
- * 辅助函数：将可变 JSON 文档序列化为 2 空格缩进的标准 JSON 并安全写回 config。
+/**
+ * @brief 辅助函数：将可变 JSON 文档序列化为 2 空格缩进的标准 JSON 并安全写回 config。
+ *
  * 先完成序列化与容量扩展再覆盖原缓冲区，确保失败时不破坏原 config 内容。
+ *
+ * @param mut_doc 待序列化的可变 JSON 文档。
+ * @param config  目标输出缓冲区。
+ * @param err_out 可选错误信息输出缓冲区。
+ * @return 写回状态码 JsonStatus。
  */
 static JsonStatus write_mut_doc_to_buffer(const yyjson_mut_doc *mut_doc, Buffer *config, Buffer *err_out) {
     size_t out_len = 0;
@@ -420,8 +440,8 @@ static JsonStatus write_mut_doc_to_buffer(const yyjson_mut_doc *mut_doc, Buffer 
     return JSON_OK;
 }
 
-/*
- * 移除 config 中的所有 inbounds，将顶层 "inbounds" 置为空数组 [] 并写回原缓冲区。
+/**
+ * @brief 移除 config 中的所有 inbounds，将顶层 "inbounds" 置为空数组 [] 并写回原缓冲区。
  */
 JsonStatus remove_all_inbounds(Buffer *config, Buffer *err_out) {
     yyjson_doc *doc = nullptr;

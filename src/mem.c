@@ -14,8 +14,9 @@
 //     BUF_ERR_INVALID_SIZE = -3,
 // } BufferStatus;
 
-/*
- * 创建新的动态缓冲区并按 init_capacity 预分配内存。
+/**
+ * @brief 创建新的动态缓冲区并按 init_capacity 预分配内存。
+ *
  * 当 init_capacity 非法（0 或超过 BUFFER_MAX_CAPACITY）或分配失败时，返回全零空缓冲区。
  */
 Buffer buffer_new(const size_t init_capacity) {
@@ -35,8 +36,8 @@ Buffer buffer_new(const size_t init_capacity) {
     return buf;
 }
 
-/*
- * 获取缓冲区当前已分配的容量（字节数），buf 为 nullptr 时返回 0。
+/**
+ * @brief 获取缓冲区当前已分配的容量（字节数），buf 为 nullptr 时返回 0。
  */
 size_t buffer_capacity(const Buffer *buf) {
     if (buf == nullptr) {
@@ -45,8 +46,8 @@ size_t buffer_capacity(const Buffer *buf) {
     return buf->capacity;
 }
 
-/*
- * 获取缓冲区当前已存储的数据长度（字节数），buf 为 nullptr 时返回 0。
+/**
+ * @brief 获取缓冲区当前已存储的数据长度（字节数），buf 为 nullptr 时返回 0。
  */
 size_t buffer_size(const Buffer *buf) {
     if (buf == nullptr) {
@@ -55,8 +56,8 @@ size_t buffer_size(const Buffer *buf) {
     return buf->size;
 }
 
-/*
- * 销毁缓冲区并释放内部堆内存，重置字段以支持幂等重复调用。
+/**
+ * @brief 销毁缓冲区并释放内部堆内存，重置字段以支持幂等重复调用。
  */
 BufferStatus buffer_destroy(Buffer *buf) {
     if (buf == nullptr) {
@@ -70,8 +71,9 @@ BufferStatus buffer_destroy(Buffer *buf) {
     return BUF_OK;
 }
 
-/*
- * 按倍增策略扩容缓冲区，确保容量至少达到 needed_capacity 且不超过 BUFFER_MAX_CAPACITY。
+/**
+ * @brief 按倍增策略扩容缓冲区，确保容量至少达到 needed_capacity 且不超过 BUFFER_MAX_CAPACITY。
+ *
  * 扩容失败时保证原缓冲区数据与容量不受影响。
  */
 BufferStatus buffer_extend(Buffer *buf, const size_t needed_capacity) {
@@ -114,8 +116,8 @@ BufferStatus buffer_extend(Buffer *buf, const size_t needed_capacity) {
     return BUF_OK;
 }
 
-/*
- * 将 len 字节的 data 追加写入缓冲区末尾，必要时自动扩容。
+/**
+ * @brief 将 len 字节的 data 追加写入缓冲区末尾，必要时自动扩容。
  */
 BufferStatus buffer_append(Buffer *buf, const unsigned char *data, const size_t len) {
     if (buf == nullptr) {
@@ -149,8 +151,8 @@ BufferStatus buffer_append(Buffer *buf, const unsigned char *data, const size_t 
     return BUF_OK;
 }
 
-/*
- * 在指定偏移 index 处插入 len 字节数据，原 [index, size) 区间数据向后平移。
+/**
+ * @brief 在指定偏移 index 处插入 len 字节数据，原 [index, size) 区间数据向后平移。
  */
 BufferStatus buffer_insert(Buffer *buf, const size_t index, const unsigned char *data, const size_t len) {
     if (buf == nullptr) {
@@ -194,8 +196,8 @@ BufferStatus buffer_insert(Buffer *buf, const size_t index, const unsigned char 
     return BUF_OK;
 }
 
-/*
- * 拷贝缓冲区 [index, index + len) 区间数据并附加 '\0' 结尾，返回新分配的堆字符串。
+/**
+ * @brief 拷贝缓冲区 [index, index + len) 区间数据并附加 '\0' 结尾，返回新分配的堆字符串。
  */
 char *buffer_get(const Buffer *buf, const size_t index, const size_t len) {
     if (buf == nullptr || buf->data == nullptr) {
@@ -220,8 +222,8 @@ char *buffer_get(const Buffer *buf, const size_t index, const size_t len) {
     return out;
 }
 
-/*
- * 将缓冲区容量收缩至与当前实际数据长度 size 一致，释放多余内存。
+/**
+ * @brief 将缓冲区容量收缩至与当前实际数据长度 size 一致，释放多余内存。
  */
 BufferStatus buffer_shrink(Buffer *buf) {
     if (buf == nullptr) {

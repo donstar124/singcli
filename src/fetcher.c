@@ -15,9 +15,16 @@
 //     FETCH_ERR_BUFFER = -6,
 // } FetcherStatus;
 
-/*
- * libcurl 数据接收回调：将每次收到的数据块追加写入目标 Buffer。
+/**
+ * @brief libcurl 数据接收回调：将每次收到的数据块追加写入目标 Buffer。
+ *
  * 按 libcurl 约定，返回值必须等于 size * nmemb；返回其他值（如 0）会中止传输并产生 CURLE_WRITE_ERROR。
+ *
+ * @param data     本次收到的数据块指针。
+ * @param size     单个元素字节数。
+ * @param nmemb    元素个数。
+ * @param userdata 调用方传入的目标 Buffer * 指针。
+ * @return 实际消费的字节数；返回 0 通知 libcurl 中止传输。
  */
 static size_t buffer_write_callback(const char *data, const size_t size, const size_t nmemb, void *userdata) {
     if (userdata == nullptr) {
@@ -48,8 +55,8 @@ static size_t buffer_write_callback(const char *data, const size_t size, const s
     return total_size;
 }
 
-/*
- * 通过 libcurl 从指定 URL 拉取配置内容并追加写入 buf。
+/**
+ * @brief 通过 libcurl 从指定 URL 拉取配置内容并追加写入 buf。
  */
 FetcherStatus fetch_remote_sing_box_config(const char *url, Buffer *buf) {
     if (url == nullptr || buf == nullptr) {
@@ -95,8 +102,8 @@ FetcherStatus fetch_remote_sing_box_config(const char *url, Buffer *buf) {
     return status;
 }
 
-/*
- * 以二进制只读模式分块读取本地配置文件，并追加写入 buf。
+/**
+ * @brief 以二进制只读模式分块读取本地配置文件，并追加写入 buf。
  */
 FetcherStatus fetch_local_sing_box_config(const char *path, Buffer *buf) {
     if (path == nullptr || buf == nullptr) {
