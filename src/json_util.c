@@ -45,17 +45,17 @@ static int set_fd_flag(const int fd, const int cmd_get, const int cmd_set, const
  * @param config  待解析的配置缓冲区。
  * @param doc_out 接收解析后 yyjson_doc * 的输出指针（调用方负责调用 yyjson_doc_free()）。
  * @param err_out 可选错误信息输出缓冲区。
- * @return 解析状态码 JsonStatus。
+ * @return 解析状态码 SbConfigStatus。
  */
-static JsonStatus parse_json_doc(const Buffer *config, yyjson_doc **doc_out, Buffer *err_out) {
+static SbConfigStatus parse_json_doc(const Buffer *config, yyjson_doc **doc_out, Buffer *err_out) {
     if (config == nullptr || doc_out == nullptr) {
         append_error_message(err_out, "invalid argument: config is null");
-        return JSON_ERR_NULL_POINTER;
+        return SB_CFG_ERR_NULL_POINTER;
     }
 
     if (config->data == nullptr || config->size == 0) {
         append_error_message(err_out, "empty json input");
-        return JSON_ERR_EMPTY;
+        return SB_CFG_ERR_EMPTY;
     }
 
     // 启用 sing-box 支持的 JSONC 特性；不开启 YYJSON_READ_ALLOW_BOM（sing-box 不支持 BOM）
@@ -76,39 +76,39 @@ static JsonStatus parse_json_doc(const Buffer *config, yyjson_doc **doc_out, Buf
         }
 
         if (err.code == YYJSON_READ_ERROR_MEMORY_ALLOCATION) {
-            return JSON_ERR_OUT_OF_MEMORY;
+            return SB_CFG_ERR_OUT_OF_MEMORY;
         }
         if (err.code == YYJSON_READ_ERROR_EMPTY_CONTENT) {
-            return JSON_ERR_EMPTY;
+            return SB_CFG_ERR_EMPTY;
         }
-        return JSON_ERR_SYNTAX;
+        return SB_CFG_ERR_SYNTAX;
     }
 
     *doc_out = doc;
-    return JSON_OK;
+    return SB_CFG_OK;
 }
 
-JsonStatus validate_json_syntax(const Buffer *config, Buffer *err_out) {
+SbConfigStatus sb_config_validate_syntax(const Buffer *config, Buffer *err_out) {
     yyjson_doc *doc = nullptr;
-    const JsonStatus status = parse_json_doc(config, &doc, err_out);
-    if (status != JSON_OK) {
+    const SbConfigStatus status = parse_json_doc(config, &doc, err_out);
+    if (status != SB_CFG_OK) {
         return status;
     }
 
     // 仅做语法校验，解析成功后立即释放文档树
     yyjson_doc_free(doc);
-    return JSON_OK;
+    return SB_CFG_OK;
 }
 
-JsonStatus validate_sing_box_config(const Buffer *config, Buffer *err_out) {
+SbConfigStatus sb_config_cli_check(const Buffer *config, Buffer *err_out) {
     if (config == nullptr) {
         append_error_message(err_out, "invalid argument: config is null");
-        return JSON_ERR_NULL_POINTER;
+        return SB_CFG_ERR_NULL_POINTER;
     }
 
     if (config->data == nullptr || config->size == 0) {
         append_error_message(err_out, "empty json input");
-        return JSON_ERR_EMPTY;
+        return SB_CFG_ERR_EMPTY;
     }
 
     // stdin_pipe: 父 -> 子传递配置；output_pipe: 子 -> 父收集 stdout/stderr；
@@ -119,14 +119,14 @@ JsonStatus validate_sing_box_config(const Buffer *config, Buffer *err_out) {
 
     if (pipe(stdin_pipe) != 0) {
         append_error_message(err_out, "failed to create stdin pipe");
-        return JSON_ERR_EXEC;
+        return SB_CFG_ERR_EXEC;
     }
 
     if (pipe(output_pipe) != 0) {
         close(stdin_pipe[0]);
         close(stdin_pipe[1]);
         append_error_message(err_out, "failed to create output pipe");
-        return JSON_ERR_EXEC;
+        return SB_CFG_ERR_EXEC;
     }
 
     if (pipe(exec_pipe) != 0
@@ -139,7 +139,7 @@ JsonStatus validate_sing_box_config(const Buffer *config, Buffer *err_out) {
         if (exec_pipe[0] >= 0) close(exec_pipe[0]);
         if (exec_pipe[1] >= 0) close(exec_pipe[1]);
         append_error_message(err_out, "failed to create exec status pipe");
-        return JSON_ERR_EXEC;
+        return SB_CFG_ERR_EXEC;
     }
 
     const pid_t pid = fork();
@@ -151,7 +151,7 @@ JsonStatus validate_sing_box_config(const Buffer *config, Buffer *err_out) {
         close(exec_pipe[0]);
         close(exec_pipe[1]);
         append_error_message(err_out, "failed to fork sing-box process");
-        return JSON_ERR_EXEC;
+        return SB_CFG_ERR_EXEC;
     }
 
     if (pid == 0) {
@@ -323,25 +323,25 @@ JsonStatus validate_sing_box_config(const Buffer *config, Buffer *err_out) {
         if (written > 0) {
             append_error_message(err_out, msg_buf);
         }
-        return JSON_ERR_EXEC;
+        return SB_CFG_ERR_EXEC;
     }
 
     if (waited < 0 || io_error) {
         append_error_message(err_out, "failed while communicating with sing-box process");
-        return JSON_ERR_EXEC;
+        return SB_CFG_ERR_EXEC;
     }
 
     if (WIFEXITED(wstatus) && WEXITSTATUS(wstatus) == 0) {
-        return JSON_OK;
+        return SB_CFG_OK;
     }
 
-    return JSON_ERR_CHECK_FAILED;
+    return SB_CFG_ERR_CHECK_FAILED;
 }
 
-JsonStatus check_sing_box_config(const Buffer *config, Buffer *err_out) {
+SbConfigStatus sb_config_check(const Buffer *config, Buffer *err_out) {
     yyjson_doc *doc = nullptr;
-    const JsonStatus parse_status = parse_json_doc(config, &doc, err_out);
-    if (parse_status != JSON_OK) {
+    const SbConfigStatus parse_status = parse_json_doc(config, &doc, err_out);
+    if (parse_status != SB_CFG_OK) {
         return parse_status;
     }
 
@@ -349,7 +349,7 @@ JsonStatus check_sing_box_config(const Buffer *config, Buffer *err_out) {
     if (!yyjson_is_obj(root)) {
         append_error_message(err_out, "config root must be a json object");
         yyjson_doc_free(doc);
-        return JSON_ERR_INVALID_STRUCTURE;
+        return SB_CFG_ERR_INVALID_STRUCTURE;
     }
 
     // 可运行的 sing-box 配置必须包含至少一个 inbound 与至少一个 outbound
@@ -357,19 +357,19 @@ JsonStatus check_sing_box_config(const Buffer *config, Buffer *err_out) {
     if (!yyjson_is_arr(inbounds) || yyjson_arr_size(inbounds) == 0) {
         append_error_message(err_out, "config must contain a non-empty \"inbounds\" array");
         yyjson_doc_free(doc);
-        return JSON_ERR_INVALID_STRUCTURE;
+        return SB_CFG_ERR_INVALID_STRUCTURE;
     }
 
     yyjson_val *outbounds = yyjson_obj_get(root, "outbounds");
     if (!yyjson_is_arr(outbounds) || yyjson_arr_size(outbounds) == 0) {
         append_error_message(err_out, "config must contain a non-empty \"outbounds\" array");
         yyjson_doc_free(doc);
-        return JSON_ERR_INVALID_STRUCTURE;
+        return SB_CFG_ERR_INVALID_STRUCTURE;
     }
 
     // 结构检查通过后立即释放文档树，再交由 sing-box 做深度校验
     yyjson_doc_free(doc);
-    return validate_sing_box_config(config, err_out);
+    return sb_config_cli_check(config, err_out);
 }
 
 /**
@@ -380,9 +380,9 @@ JsonStatus check_sing_box_config(const Buffer *config, Buffer *err_out) {
  * @param mut_doc 待序列化的可变 JSON 文档。
  * @param config  目标输出缓冲区。
  * @param err_out 可选错误信息输出缓冲区。
- * @return 写回状态码 JsonStatus。
+ * @return 写回状态码 SbConfigStatus。
  */
-static JsonStatus write_mut_doc_to_buffer(const yyjson_mut_doc *mut_doc, Buffer *config, Buffer *err_out) {
+static SbConfigStatus write_mut_doc_to_buffer(const yyjson_mut_doc *mut_doc, Buffer *config, Buffer *err_out) {
     size_t out_len = 0;
     yyjson_write_err write_err = {0};
     char *json_str = yyjson_mut_write_opts(mut_doc, YYJSON_WRITE_PRETTY_TWO_SPACES, nullptr, &out_len, &write_err);
@@ -393,21 +393,21 @@ static JsonStatus write_mut_doc_to_buffer(const yyjson_mut_doc *mut_doc, Buffer 
         if (written > 0) {
             append_error_message(err_out, msg_buf);
         }
-        return JSON_ERR_OUT_OF_MEMORY;
+        return SB_CFG_ERR_OUT_OF_MEMORY;
     }
 
     // 校验输出长度上限并提前扩容，保证失败时原 config 数据不受影响
     if (out_len > BUFFER_MAX_CAPACITY) {
         free(json_str);
         append_error_message(err_out, "serialized json exceeds BUFFER_MAX_CAPACITY");
-        return JSON_ERR_BUFFER;
+        return SB_CFG_ERR_BUFFER;
     }
 
     const BufferStatus ext_status = buffer_extend(config, out_len);
     if (ext_status != BUF_OK) {
         free(json_str);
         append_error_message(err_out, "failed to extend target buffer for serialized json");
-        return (ext_status == BUF_ERR_OUT_OF_MEMORY) ? JSON_ERR_OUT_OF_MEMORY : JSON_ERR_BUFFER;
+        return (ext_status == BUF_ERR_OUT_OF_MEMORY) ? SB_CFG_ERR_OUT_OF_MEMORY : SB_CFG_ERR_BUFFER;
     }
 
     if (out_len > 0) {
@@ -415,7 +415,7 @@ static JsonStatus write_mut_doc_to_buffer(const yyjson_mut_doc *mut_doc, Buffer 
     }
     config->size = out_len;
     free(json_str);
-    return JSON_OK;
+    return SB_CFG_OK;
 }
 
 /**
@@ -437,35 +437,35 @@ static const char *inbound_type_to_str(const InboundType type) {
     }
 }
 
-JsonStatus add_system_inbound(Buffer *config, const InboundType type, const uint16_t port, Buffer *err_out) {
+SbConfigStatus sb_config_add_system_inbound(Buffer *config, const InboundType type, const uint16_t port, Buffer *err_out) {
     const char *type_str = inbound_type_to_str(type);
     if (type_str == nullptr) {
         append_error_message(err_out, "invalid argument: unknown inbound type");
-        return JSON_ERR_INVALID_ARG;
+        return SB_CFG_ERR_INVALID_ARG;
     }
 
     if (port == 0) {
         append_error_message(err_out, "invalid argument: port must be between 1 and 65535");
-        return JSON_ERR_INVALID_ARG;
+        return SB_CFG_ERR_INVALID_ARG;
     }
 
     yyjson_doc *doc = nullptr;
-    const JsonStatus parse_status = parse_json_doc(config, &doc, err_out);
-    if (parse_status != JSON_OK) {
+    const SbConfigStatus parse_status = parse_json_doc(config, &doc, err_out);
+    if (parse_status != SB_CFG_OK) {
         return parse_status;
     }
 
     if (!yyjson_is_obj(yyjson_doc_get_root(doc))) {
         append_error_message(err_out, "config root must be a json object");
         yyjson_doc_free(doc);
-        return JSON_ERR_INVALID_STRUCTURE;
+        return SB_CFG_ERR_INVALID_STRUCTURE;
     }
 
     yyjson_mut_doc *mut_doc = yyjson_doc_mut_copy(doc, nullptr);
     yyjson_doc_free(doc);
     if (mut_doc == nullptr) {
         append_error_message(err_out, "failed to create mutable json document");
-        return JSON_ERR_OUT_OF_MEMORY;
+        return SB_CFG_ERR_OUT_OF_MEMORY;
     }
 
     yyjson_mut_val *root = yyjson_mut_doc_get_root(mut_doc);
@@ -477,12 +477,12 @@ JsonStatus add_system_inbound(Buffer *config, const InboundType type, const uint
         if (inbounds == nullptr || key == nullptr || !yyjson_mut_obj_put(root, key, inbounds)) {
             append_error_message(err_out, "failed to create inbounds array");
             yyjson_mut_doc_free(mut_doc);
-            return JSON_ERR_OUT_OF_MEMORY;
+            return SB_CFG_ERR_OUT_OF_MEMORY;
         }
     } else if (!yyjson_mut_is_arr(inbounds)) {
         append_error_message(err_out, "\"inbounds\" field must be a json array");
         yyjson_mut_doc_free(mut_doc);
-        return JSON_ERR_INVALID_STRUCTURE;
+        return SB_CFG_ERR_INVALID_STRUCTURE;
     }
 
     yyjson_mut_val *inbound_obj = yyjson_mut_obj(mut_doc);
@@ -493,25 +493,25 @@ JsonStatus add_system_inbound(Buffer *config, const InboundType type, const uint
         || !yyjson_mut_arr_append(inbounds, inbound_obj)) {
         append_error_message(err_out, "failed to construct system inbound object");
         yyjson_mut_doc_free(mut_doc);
-        return JSON_ERR_OUT_OF_MEMORY;
+        return SB_CFG_ERR_OUT_OF_MEMORY;
     }
 
-    const JsonStatus write_status = write_mut_doc_to_buffer(mut_doc, config, err_out);
+    const SbConfigStatus write_status = write_mut_doc_to_buffer(mut_doc, config, err_out);
     yyjson_mut_doc_free(mut_doc);
     return write_status;
 }
 
-JsonStatus remove_all_inbounds(Buffer *config, Buffer *err_out) {
+SbConfigStatus sb_config_remove_all_inbounds(Buffer *config, Buffer *err_out) {
     yyjson_doc *doc = nullptr;
-    const JsonStatus parse_status = parse_json_doc(config, &doc, err_out);
-    if (parse_status != JSON_OK) {
+    const SbConfigStatus parse_status = parse_json_doc(config, &doc, err_out);
+    if (parse_status != SB_CFG_OK) {
         return parse_status;
     }
 
     if (!yyjson_is_obj(yyjson_doc_get_root(doc))) {
         append_error_message(err_out, "config root must be a json object");
         yyjson_doc_free(doc);
-        return JSON_ERR_INVALID_STRUCTURE;
+        return SB_CFG_ERR_INVALID_STRUCTURE;
     }
 
     // 复制为可变文档后即可释放只读文档
@@ -519,7 +519,7 @@ JsonStatus remove_all_inbounds(Buffer *config, Buffer *err_out) {
     yyjson_doc_free(doc);
     if (mut_doc == nullptr) {
         append_error_message(err_out, "failed to create mutable json document");
-        return JSON_ERR_OUT_OF_MEMORY;
+        return SB_CFG_ERR_OUT_OF_MEMORY;
     }
 
     yyjson_mut_val *root = yyjson_mut_doc_get_root(mut_doc);
@@ -529,10 +529,10 @@ JsonStatus remove_all_inbounds(Buffer *config, Buffer *err_out) {
     if (key == nullptr || empty_arr == nullptr || !yyjson_mut_obj_put(root, key, empty_arr)) {
         append_error_message(err_out, "failed to set empty inbounds array");
         yyjson_mut_doc_free(mut_doc);
-        return JSON_ERR_OUT_OF_MEMORY;
+        return SB_CFG_ERR_OUT_OF_MEMORY;
     }
 
-    const JsonStatus write_status = write_mut_doc_to_buffer(mut_doc, config, err_out);
+    const SbConfigStatus write_status = write_mut_doc_to_buffer(mut_doc, config, err_out);
     yyjson_mut_doc_free(mut_doc);
     return write_status;
 }
