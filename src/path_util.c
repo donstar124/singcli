@@ -1,5 +1,10 @@
 #include "path_util.h"
+#include <errno.h>
+#include <fcntl.h>
 #include <stdio.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 /**
  * @brief 内部路径映射描述，用于按 PathType 决定对应的 XDG 环境变量、HOME 回退子目录与文件名。
@@ -91,5 +96,100 @@ PathStatus singcli_path(const PathType type, char *out, const size_t max_length)
         return PATH_ERR_BUFFER_TOO_SMALL;
     }
 
+    return PATH_OK;
+}
+
+/**
+ * @brief 辅助函数：检查单个目录路径是否存在，不存在则按 0755 权限创建。
+ *
+ * @param dir 目标目录路径。
+ * @retval PATH_OK        目录已存在或创建成功。
+ * @retval PATH_ERR_MKDIR 创建失败，或路径已存在但并非目录。
+ */
+static PathStatus ensure_single_dir(const char *dir) {
+    if (mkdir(dir, 0755) == 0) {
+        return PATH_OK;
+    }
+
+    if (errno == EEXIST) {
+        // 路径已存在时必须确认它是目录，拦截中间路径为普通文件的情况
+        struct stat st = {0};
+        if (stat(dir, &st) == 0 && S_ISDIR(st.st_mode)) {
+            return PATH_OK;
+        }
+        fprintf(stderr, "Path exists and is not a directory: %s\n", dir);
+        return PATH_ERR_MKDIR;
+    }
+
+    fprintf(stderr, "Failed to create directory %s: %s\n", dir, strerror(errno));
+    return PATH_ERR_MKDIR;
+}
+
+/**
+ * @brief 辅助函数：按 mkdir -p 语义递归创建文件路径 path 的所有缺失父目录。
+ *
+ * @param path 目标文件路径。
+ * @retval PATH_OK        所有父目录已存在或创建成功。
+ * @retval PATH_ERR_MKDIR 分配副本失败或创建某级父目录失败。
+ */
+static PathStatus ensure_parent_dirs(const char *path) {
+    char *copy = strdup(path);
+    if (copy == nullptr) {
+        fprintf(stderr, "Out of memory while duplicating path.\n");
+        return PATH_ERR_MKDIR;
+    }
+
+    char *last_slash = strrchr(copy, '/');
+    // 无父目录（当前目录相对路径）或父目录为根目录 "/" 时无需建目录
+    if (last_slash == nullptr || last_slash == copy) {
+        free(copy);
+        return PATH_OK;
+    }
+
+    // 截断掉文件名部分，仅保留父目录路径
+    *last_slash = '\0';
+
+    // 逐级切分并确保每一层目录存在（跳过开头的 '/' 避免对根路径调用 mkdir）
+    for (char *p = copy + 1; *p != '\0'; p++) {
+        if (*p == '/') {
+            *p = '\0';
+            if (ensure_single_dir(copy) != PATH_OK) {
+                free(copy);
+                return PATH_ERR_MKDIR;
+            }
+            *p = '/';
+        }
+    }
+
+    const PathStatus status = ensure_single_dir(copy);
+    free(copy);
+    return status;
+}
+
+PathStatus ensure_file_exists(const char *path) {
+    if (path == nullptr) {
+        fprintf(stderr, "Invalid argument: path is null.\n");
+        return PATH_ERR_NULL_POINTER;
+    }
+
+    const size_t len = strlen(path);
+    if (len == 0 || path[len - 1] == '/') {
+        fprintf(stderr, "Invalid argument: path is empty or ends with '/'.\n");
+        return PATH_ERR_INVALID_ARG;
+    }
+
+    const PathStatus dir_status = ensure_parent_dirs(path);
+    if (dir_status != PATH_OK) {
+        return dir_status;
+    }
+
+    // 不带 O_TRUNC：文件不存在时按 0644 创建，已存在时保留原内容不做截断
+    const int fd = open(path, O_WRONLY | O_CREAT, 0644);
+    if (fd < 0) {
+        fprintf(stderr, "Failed to create file %s: %s\n", path, strerror(errno));
+        return PATH_ERR_CREATE_FILE;
+    }
+
+    close(fd);
     return PATH_OK;
 }

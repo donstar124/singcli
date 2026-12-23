@@ -1,7 +1,10 @@
 #include "path_util.h"
 #include "test_common.h"
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 typedef struct {
     char *xdg;
@@ -183,6 +186,67 @@ static void test_buffer_overflow_and_exact_fit(void) {
     TEST_ASSERT_STR_EQ(exact_buf, expected);
 }
 
+/**
+ * @brief 测试 ensure_file_exists() 的递归建目录、文件创建、幂等保护与错误处理。
+ *
+ * 验证非法参数、多级缺失父目录自动创建、已存在文件不破坏原内容、
+ * 目标为已存在目录（PATH_ERR_CREATE_FILE）以及中间路径为普通文件（PATH_ERR_MKDIR）。
+ */
+static void test_ensure_file_exists(void) {
+    // 1. 非法参数校验
+    TEST_ASSERT_EQ(ensure_file_exists(nullptr), PATH_ERR_NULL_POINTER);
+    TEST_ASSERT_EQ(ensure_file_exists(""), PATH_ERR_INVALID_ARG);
+    TEST_ASSERT_EQ(ensure_file_exists("/tmp/singcli_trailing_slash/"), PATH_ERR_INVALID_ARG);
+
+    // 2. 创建独立临时根目录，验证多级不存在父目录与目标文件自动创建
+    char root_dir[] = "/tmp/singcli_path_test_XXXXXX";
+    TEST_ASSERT(mkdtemp(root_dir) != nullptr);
+
+    char dir_a[256];
+    char dir_b[256];
+    char target_file[256];
+    char conflict_file[256];
+    snprintf(dir_a, sizeof(dir_a), "%s/a", root_dir);
+    snprintf(dir_b, sizeof(dir_b), "%s/a/b", root_dir);
+    snprintf(target_file, sizeof(target_file), "%s/a/b/current.json", root_dir);
+    snprintf(conflict_file, sizeof(conflict_file), "%s/a/b/current.json/sub.json", root_dir);
+
+    TEST_ASSERT_EQ(ensure_file_exists(target_file), PATH_OK);
+
+    struct stat st = {0};
+    TEST_ASSERT_EQ(stat(target_file, &st), 0);
+    TEST_ASSERT(S_ISREG(st.st_mode));
+
+    // 3. 写入内容后再次调用 ensure_file_exists()，不应截断或破坏原文件内容
+    const char *sample = "{\"keep\":true}";
+    FILE *fp = fopen(target_file, "wb");
+    TEST_ASSERT(fp != nullptr);
+    TEST_ASSERT_EQ(fwrite(sample, 1, strlen(sample), fp), strlen(sample));
+    fclose(fp);
+
+    TEST_ASSERT_EQ(ensure_file_exists(target_file), PATH_OK);
+
+    char read_buf[64] = {0};
+    fp = fopen(target_file, "rb");
+    TEST_ASSERT(fp != nullptr);
+    const size_t nread = fread(read_buf, 1, sizeof(read_buf) - 1, fp);
+    fclose(fp);
+    read_buf[nread] = '\0';
+    TEST_ASSERT_STR_EQ(read_buf, sample);
+
+    // 4. 目标路径已存在同名目录时应返回 PATH_ERR_CREATE_FILE
+    TEST_ASSERT_EQ(ensure_file_exists(dir_b), PATH_ERR_CREATE_FILE);
+
+    // 5. 中间父路径为普通文件时应返回 PATH_ERR_MKDIR
+    TEST_ASSERT_EQ(ensure_file_exists(conflict_file), PATH_ERR_MKDIR);
+
+    // 清理测试目录
+    unlink(target_file);
+    rmdir(dir_b);
+    rmdir(dir_a);
+    rmdir(root_dir);
+}
+
 int main(void) {
     RUN_TEST(test_invalid_args);
     RUN_TEST(test_xdg_config_home_priority);
@@ -190,5 +254,6 @@ int main(void) {
     RUN_TEST(test_fallback_to_home_when_xdg_empty);
     RUN_TEST(test_both_env_unset_or_empty_fails);
     RUN_TEST(test_buffer_overflow_and_exact_fit);
+    RUN_TEST(test_ensure_file_exists);
     TEST_SUMMARY();
 }

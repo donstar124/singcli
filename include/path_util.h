@@ -7,13 +7,15 @@
  * @brief path_util 模块操作状态码。
  */
 typedef enum {
-    PATH_OK = 0,                    /**< 路径解析成功 */
-    PATH_ERR_NULL_POINTER = -1,     /**< 输出缓冲区指针为 nullptr */
+    PATH_OK = 0,                    /**< 路径解析或文件操作成功 */
+    PATH_ERR_NULL_POINTER = -1,     /**< 传入了非法的空指针 */
     PATH_ERR_INVALID_SIZE = -2,     /**< 输出缓冲区容量为 0 */
     PATH_ERR_ENV_NOT_SET = -3,      /**< 所需 XDG 环境变量与 HOME 均未设置或均为空 */
     PATH_ERR_BUFFER_TOO_SMALL = -4, /**< 输出缓冲区容量不足 */
     PATH_ERR_FORMAT = -5,           /**< snprintf 格式化失败 */
-    PATH_ERR_INVALID_ARG = -6,      /**< 传入了非法的 PathType 枚举值 */
+    PATH_ERR_INVALID_ARG = -6,      /**< 传入了非法的参数（如未知 PathType 或无效路径） */
+    PATH_ERR_MKDIR = -7,            /**< 递归创建父目录失败 */
+    PATH_ERR_CREATE_FILE = -8,      /**< 创建或打开目标文件失败 */
 } PathStatus;
 
 /**
@@ -45,5 +47,21 @@ typedef enum {
  * @warning 返回 PATH_ERR_BUFFER_TOO_SMALL 时，out 中仅包含被截断的内容，不应作为有效路径使用。
  */
 PathStatus singcli_path(PathType type, char *out, size_t max_length);
+
+/**
+ * @brief 确保指定路径对应的文件存在，必要时递归创建缺失的父目录。
+ *
+ * 按类似 `mkdir -p` 的方式递归创建 path 的父目录（权限 0755），随后以不截断方式创建目标文件（权限 0644）；
+ * 若目标文件已存在，保持其原有内容不变并返回 PATH_OK；发生错误时会向 stderr 输出错误信息。
+ *
+ * @param path 目标文件路径（以 '\0' 结尾，不能为空字符串且不能以 '/' 结尾）。
+ * @retval PATH_OK               文件已存在或创建成功。
+ * @retval PATH_ERR_NULL_POINTER path 为 nullptr。
+ * @retval PATH_ERR_INVALID_ARG  path 为空字符串或以 '/' 结尾（指向目录而非文件）。
+ * @retval PATH_ERR_MKDIR        递归创建父目录失败（如权限不足或中间路径存在同名非目录文件）。
+ * @retval PATH_ERR_CREATE_FILE  创建目标文件失败（如权限不足或目标路径已存在同名目录）。
+ * @note 若在创建过程中中途失败，已创建的父目录不会自动回滚。
+ */
+PathStatus ensure_file_exists(const char *path);
 
 #endif //SINGCLI_PATH_UTIL_H
