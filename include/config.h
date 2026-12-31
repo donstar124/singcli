@@ -4,6 +4,13 @@
 #include <stdint.h>
 
 /**
+ *
+ */
+typedef enum {
+    CONFIG_OK = 0,
+} ConfigStatus;
+
+/**
  * @brief sing-box 原始配置（origin.json）的来源类型。
  */
 typedef enum {
