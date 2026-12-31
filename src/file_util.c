@@ -95,3 +95,7 @@ static FileStatus write_buffer_with_mode(const char *path, const Buffer *buf, co
 FileStatus overwrite_file(const char *path, const Buffer *buf) {
     return write_buffer_with_mode(path, buf, "wb");
 }
+
+FileStatus append_file(const char *path, const Buffer *buf) {
+    return write_buffer_with_mode(path, buf, "ab");
+}

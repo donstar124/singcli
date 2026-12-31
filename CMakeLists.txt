@@ -40,3 +40,8 @@ add_test(NAME test_fetcher COMMAND test_fetcher)
 add_executable(test_sb_config test/test_sb_config.c src/sb_config.c src/yyjson.c src/mem.c)
 target_include_directories(test_sb_config PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
 add_test(NAME test_sb_config COMMAND test_sb_config)
+
+# file_util 模块测试：缓冲区覆盖写入与追加写入已存在普通文件
+add_executable(test_file_util test/test_file_util.c src/file_util.c src/mem.c)
+target_include_directories(test_file_util PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+add_test(NAME test_file_util COMMAND test_file_util)
