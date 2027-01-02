@@ -247,6 +247,64 @@ static void test_ensure_file_exists(void) {
     rmdir(root_dir);
 }
 
+/**
+ * @brief 测试 resolve_real_path() 的相对段规范化、符号链接解析、边界与错误处理。
+ *
+ * 验证空指针、零长度、空字符串、不存在路径、含 ".." 的路径、符号链接解析及缓冲区容量边界。
+ */
+static void test_resolve_real_path(void) {
+    char out[256];
+    TEST_ASSERT_EQ(resolve_real_path(nullptr, out, sizeof(out)), PATH_ERR_NULL_POINTER);
+    TEST_ASSERT_EQ(resolve_real_path("/tmp", nullptr, sizeof(out)), PATH_ERR_NULL_POINTER);
+    TEST_ASSERT_EQ(resolve_real_path("/tmp", out, 0), PATH_ERR_INVALID_SIZE);
+    TEST_ASSERT_EQ(resolve_real_path("", out, sizeof(out)), PATH_ERR_INVALID_ARG);
+    TEST_ASSERT_EQ(resolve_real_path("/tmp/definitely_not_existing_singcli_realpath.json", out, sizeof(out)),
+                   PATH_ERR_RESOLVE);
+
+    // 创建临时目录、目标文件、子目录与符号链接
+    char root_dir[] = "/tmp/singcli_realpath_test_XXXXXX";
+    TEST_ASSERT(mkdtemp(root_dir) != nullptr);
+
+    char sub_dir[256];
+    char target_file[256];
+    char link_file[256];
+    char dotdot_path[256];
+    snprintf(sub_dir, sizeof(sub_dir), "%s/sub", root_dir);
+    snprintf(target_file, sizeof(target_file), "%s/target.json", root_dir);
+    snprintf(link_file, sizeof(link_file), "%s/link.json", root_dir);
+    snprintf(dotdot_path, sizeof(dotdot_path), "%s/sub/../target.json", root_dir);
+
+    TEST_ASSERT_EQ(mkdir(sub_dir, 0755), 0);
+    TEST_ASSERT_EQ(ensure_file_exists(target_file), PATH_OK);
+    TEST_ASSERT_EQ(symlink(target_file, link_file), 0);
+
+    // 先取目标文件自身规范路径作为基准（兼容 /tmp 为符号链接的平台）
+    char canonical[256];
+    TEST_ASSERT_EQ(resolve_real_path(target_file, canonical, sizeof(canonical)), PATH_OK);
+
+    // 含 ".." 的路径应规范化为 canonical
+    char from_dotdot[256];
+    TEST_ASSERT_EQ(resolve_real_path(dotdot_path, from_dotdot, sizeof(from_dotdot)), PATH_OK);
+    TEST_ASSERT_STR_EQ(from_dotdot, canonical);
+
+    // 符号链接应解析为实际目标 canonical
+    char from_link[256];
+    TEST_ASSERT_EQ(resolve_real_path(link_file, from_link, sizeof(from_link)), PATH_OK);
+    TEST_ASSERT_STR_EQ(from_link, canonical);
+
+    // 缓冲区容量边界：差 1 字节失败，刚好容纳成功
+    const size_t canonical_len = strlen(canonical);
+    TEST_ASSERT_EQ(resolve_real_path(target_file, out, canonical_len), PATH_ERR_BUFFER_TOO_SMALL);
+    TEST_ASSERT_EQ(resolve_real_path(target_file, out, canonical_len + 1), PATH_OK);
+    TEST_ASSERT_STR_EQ(out, canonical);
+
+    // 清理临时目录
+    unlink(link_file);
+    unlink(target_file);
+    rmdir(sub_dir);
+    rmdir(root_dir);
+}
+
 int main(void) {
     RUN_TEST(test_invalid_args);
     RUN_TEST(test_xdg_config_home_priority);
@@ -255,5 +313,6 @@ int main(void) {
     RUN_TEST(test_both_env_unset_or_empty_fails);
     RUN_TEST(test_buffer_overflow_and_exact_fit);
     RUN_TEST(test_ensure_file_exists);
+    RUN_TEST(test_resolve_real_path);
     TEST_SUMMARY();
 }

@@ -193,3 +193,38 @@ PathStatus ensure_file_exists(const char *path) {
     close(fd);
     return PATH_OK;
 }
+
+PathStatus resolve_real_path(const char *path, char *out, const size_t max_length) {
+    if (path == nullptr || out == nullptr) {
+        fprintf(stderr, "Invalid argument: path or out is null.\n");
+        return PATH_ERR_NULL_POINTER;
+    }
+
+    if (max_length == 0) {
+        fprintf(stderr, "Invalid argument: max_length is 0.\n");
+        return PATH_ERR_INVALID_SIZE;
+    }
+
+    if (path[0] == '\0') {
+        fprintf(stderr, "Invalid argument: path is empty.\n");
+        return PATH_ERR_INVALID_ARG;
+    }
+
+    // 传入 nullptr 由 realpath() 动态分配结果缓冲区，避免固定 PATH_MAX 截断风险
+    char *resolved = realpath(path, nullptr);
+    if (resolved == nullptr) {
+        fprintf(stderr, "Failed to resolve real path %s: %s\n", path, strerror(errno));
+        return PATH_ERR_RESOLVE;
+    }
+
+    const size_t len = strlen(resolved);
+    if (len >= max_length) {
+        fprintf(stderr, "buffer overflow.\n");
+        free(resolved);
+        return PATH_ERR_BUFFER_TOO_SMALL;
+    }
+
+    memcpy(out, resolved, len + 1);
+    free(resolved);
+    return PATH_OK;
+}
