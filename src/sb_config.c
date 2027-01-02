@@ -88,9 +88,9 @@ static SbConfigStatus parse_json_doc(const Buffer *config, yyjson_doc **doc_out,
     return SB_CFG_OK;
 }
 
-SbConfigStatus sb_config_validate_syntax(const Buffer *config, Buffer *err_out) {
+SbConfigStatus sb_config_validate_syntax(const Buffer *buf, Buffer *err_out) {
     yyjson_doc *doc = nullptr;
-    const SbConfigStatus status = parse_json_doc(config, &doc, err_out);
+    const SbConfigStatus status = parse_json_doc(buf, &doc, err_out);
     if (status != SB_CFG_OK) {
         return status;
     }
@@ -338,9 +338,9 @@ SbConfigStatus sb_config_cli_check(const Buffer *config, Buffer *err_out) {
     return SB_CFG_ERR_CHECK_FAILED;
 }
 
-SbConfigStatus sb_config_check(const Buffer *config, Buffer *err_out) {
+SbConfigStatus sb_config_check(const Buffer *buf, Buffer *err_out) {
     yyjson_doc *doc = nullptr;
-    const SbConfigStatus parse_status = parse_json_doc(config, &doc, err_out);
+    const SbConfigStatus parse_status = parse_json_doc(buf, &doc, err_out);
     if (parse_status != SB_CFG_OK) {
         return parse_status;
     }
@@ -369,7 +369,7 @@ SbConfigStatus sb_config_check(const Buffer *config, Buffer *err_out) {
 
     // 结构检查通过后立即释放文档树，再交由 sing-box 做深度校验
     yyjson_doc_free(doc);
-    return sb_config_cli_check(config, err_out);
+    return sb_config_cli_check(buf, err_out);
 }
 
 /**
