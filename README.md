@@ -14,25 +14,23 @@
 | --- | --- | --- |
 | `mem` | ✅ 基本完成 | 动态缓冲区 `Buffer`:创建、扩容、追加、插入、切片、收缩 |
 | `path_util` | ✅ 基本完成 | 解析 sing-box 配置文件路径(遵循 XDG 规范) |
-| `fetcher` | 🟡 可用但待完善 | 从本地文件或 URL 拉取配置,支持 libcurl |
-| `sb_config` | 🟡 可用但待完善 | 基于 yyjson 和 sing-box 做配置解析与字段检查 |
-| 命令行入口 | 🚧 原型 | 目前只打印配置文件路径 |
+| `fetcher` | ✅ 基本完成 | 从本地文件或 URL 拉取配置,支持 libcurl |
+| `sb_config` | ✅ 基本完成 | 基于 yyjson 和 sing-box 做配置解析与字段检查 |
+| 命令行入口 | 🚧 尚未完成 | 目前只能使用 pull、help、init几个命令 |
 
 ## 计划中的功能
 
-- `singcli pull <url|file>`:拉取配置,校验后保存到 `origin.json`
-- `singcli check`:校验当前配置(计划直接调用 `sing-box check`)
+- `singcli pull`:直接根据 singcli.json 里的链接拉取新配置,校验后保存到 `origin.json`
 - `singcli run`:用当前配置启动 sing-box
-- 多配置(profile)管理与切换
 - 节点延迟测试、节点切换
 - 订阅自动更新、进程状态查看
 
 ## 配置文件路径
 
-与 sing-box 配置相关的路径按以下顺序解析:
+配置相关的路径按以下顺序解析:
 
-1. `$XDG_CONFIG_HOME/singcli/current.json`
-2. 若 `XDG_CONFIG_HOME` 未设置或为空,则使用 `$HOME/.config/singcli/current.json`
+1. `$XDG_CONFIG_HOME/singcli`
+2. 若 `XDG_CONFIG_HOME` 未设置或为空,则使用 `$HOME/.config/singcli`
 
 ## 构建
 
