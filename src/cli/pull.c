@@ -21,7 +21,35 @@ typedef struct {
     const char *url;
     const char *file;
     uint16_t port;
+    InboundType inbound_type;
+    const char *inbound_type_name;
 } PullArgs;
+
+/**
+ * @brief 辅助函数：将命令行传入的代理类型字符串解析为 InboundType 枚举。
+ *
+ * @param str 代理类型字符串（"mixed" / "http" / "socks"）。
+ * @param out 接收解析结果的输出指针。
+ * @return 解析合法返回 true，否则返回 false。
+ */
+static bool parse_inbound_type(const char *str, InboundType *out) {
+    if (str == nullptr || out == nullptr) {
+        return false;
+    }
+    if (strcmp(str, "mixed") == 0) {
+        *out = INBOUND_MIXED;
+        return true;
+    }
+    if (strcmp(str, "http") == 0) {
+        *out = INBOUND_HTTP;
+        return true;
+    }
+    if (strcmp(str, "socks") == 0) {
+        *out = INBOUND_SOCKS;
+        return true;
+    }
+    return false;
+}
 
 /**
  * @brief 辅助函数：严格解析 1 ~ 65535 范围内的无符号端口号。
@@ -59,9 +87,12 @@ static bool parse_pull_args(const int argc, char **argv, PullArgs *args) {
         .url = nullptr,
         .file = nullptr,
         .port = (uint16_t) CLI_PULL_DEFAULT_PORT,
+        .inbound_type = INBOUND_MIXED,
+        .inbound_type_name = "mixed",
     };
 
     bool port_set = false;
+    bool type_set = false;
     for (int i = 1; i < argc; i++) {
         const char *arg = argv[i];
         if (strcmp(arg, "-u") == 0 || strcmp(arg, "--url") == 0) {
@@ -99,6 +130,22 @@ static bool parse_pull_args(const int argc, char **argv, PullArgs *args) {
                 return false;
             }
             port_set = true;
+        } else if (strcmp(arg, "-t") == 0 || strcmp(arg, "--type") == 0) {
+            if (i + 1 >= argc) {
+                fprintf(stderr, "Missing value for %s.\n", arg);
+                return false;
+            }
+            if (type_set) {
+                fprintf(stderr, "Duplicate option: %s.\n", arg);
+                return false;
+            }
+            const char *type_str = argv[++i];
+            if (!parse_inbound_type(type_str, &args->inbound_type)) {
+                fprintf(stderr, "Invalid inbound type: %s (expected mixed, http, or socks).\n", type_str);
+                return false;
+            }
+            args->inbound_type_name = type_str;
+            type_set = true;
         } else {
             fprintf(stderr, "Unknown argument for pull: %s\n", arg);
             return false;
@@ -290,8 +337,8 @@ int cli_pull(int argc, char **argv) {
         goto cleanup;
     }
 
-    if (sb_config_add_system_inbound(&current_buf, INBOUND_MIXED, args.port, &err_buf) != SB_CFG_OK) {
-        print_err_buffer("Failed to add system mixed inbound", &err_buf);
+    if (sb_config_add_system_inbound(&current_buf, args.inbound_type, args.port, &err_buf) != SB_CFG_OK) {
+        print_err_buffer("Failed to add system inbound", &err_buf);
         goto cleanup;
     }
 
@@ -336,7 +383,8 @@ int cli_pull(int argc, char **argv) {
         goto cleanup;
     }
 
-    printf("Pulled subscription successfully (mixed inbound on 127.0.0.1:%u).\n", (unsigned) args.port);
+    printf("Pulled subscription successfully (%s inbound on 127.0.0.1:%u).\n",
+           args.inbound_type_name, (unsigned) args.port);
     exit_code = 0;
 
 cleanup:

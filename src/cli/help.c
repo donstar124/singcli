@@ -36,12 +36,13 @@ void cli_print_pull_usage(FILE *out) {
         return;
     }
     fprintf(out,
-            "Usage: singcli pull (-u|--url <url> | -f|--file <path>) [-p|--port <port>]\n"
+            "Usage: singcli pull (-u|--url <url> | -f|--file <path>) [-p|--port <port>] [-t|--type <type>]\n"
             "\n"
             "Options:\n"
             "  -u, --url <url>    Fetch subscription config from remote URL\n"
             "  -f, --file <path>  Import subscription config from local file\n"
-            "  -p, --port <port>  Local mixed inbound port (1-65535, default: %u)\n"
+            "  -p, --port <port>  Local inbound port (1-65535, default: %u)\n"
+            "  -t, --type <type>  Local inbound type (mixed|http|socks, default: mixed)\n"
             "  -h, --help         Show this help message\n",
             CLI_PULL_DEFAULT_PORT);
 }
