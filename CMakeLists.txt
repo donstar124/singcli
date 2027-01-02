@@ -22,7 +22,10 @@ target_include_directories(singcli_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/inclu
 target_link_libraries(singcli_core PUBLIC CURL::libcurl PRIVATE yyjson)
 
 # 命令行主程序
-add_executable(singcli src/main.c)
+add_executable(singcli
+        src/main.c
+        src/cli/cli_internal.c
+        src/cli/init.c)
 target_link_libraries(singcli PRIVATE singcli_core)
 
 # 启用 CTest 单元测试

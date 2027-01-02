@@ -1,13 +1,14 @@
+#include "cli/init.h"
 #include <stdio.h>
 #include <stdlib.h>
-#include <limits.h>
-#include "filesystem/path_util.h"
+#include <string.h>
 
 int main(int argc, char *argv[]) {
-    char config_path[PATH_MAX];
-    if (singcli_path(PATH_CONFIG_CURRENT, config_path, sizeof(config_path)) != PATH_OK) {
-        return EXIT_FAILURE;
+    if (argc == 1 || (argc == 2 && strcmp(argv[1], "--init") == 0)) {
+        return cli_init() == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
     }
-    printf("%s", config_path);
-    return EXIT_SUCCESS;
+
+    fprintf(stderr, "Unknown option: %s\n", argv[1]);
+    fprintf(stderr, "Usage: singcli [--init]\n");
+    return EXIT_FAILURE;
 }
