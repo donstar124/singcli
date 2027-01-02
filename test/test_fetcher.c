@@ -38,7 +38,7 @@ static int create_temp_file(char *path_template, const void *data, const size_t 
 }
 
 /**
- * @brief 测试 fetch_local_sing_box_config() 的空指针参数校验。
+ * @brief 测试 fetch_local_subscription() 的空指针参数校验。
  *
  * path 或 buf 为 nullptr 时应返回 FETCH_ERR_NULL_POINTER。
  */
@@ -161,7 +161,7 @@ static void test_local_exceeds_buffer_max_capacity(void) {
 }
 
 /**
- * @brief 测试 fetch_remote_sing_box_config() 的空指针参数校验。
+ * @brief 测试 fetch_remote_subscription() 的空指针参数校验。
  *
  * url 或 buf 为 nullptr 时应返回 FETCH_ERR_NULL_POINTER。
  */

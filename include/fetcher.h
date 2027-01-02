@@ -17,13 +17,13 @@ typedef enum {
 } FetcherStatus;
 
 /**
- * @brief 通过 libcurl 从远程 URL 拉取 sing-box 配置并追加写入缓冲区。
+ * @brief 通过 libcurl 从远程 URL 拉取订阅配置并追加写入缓冲区。
  *
  * 默认启用重定向跟随（CURLOPT_FOLLOWLOCATION），单次请求总超时为 10 秒；
  * 以追加方式写入 buf，不会清空 buf 中原有内容；发生错误时会向 stderr 输出错误信息。
  *
- * @param url 目标配置 URL（以 '\0' 结尾，支持 libcurl 支持的协议，如 http://、https://、file://）。
- * @param buf 接收配置数据的目标缓冲区（需由调用方预先初始化）。
+ * @param url 目标订阅 URL（以 '\0' 结尾，支持 libcurl 支持的协议，如 http://、https://、file://）。
+ * @param buf 接收订阅数据的目标缓冲区（需由调用方预先初始化）。
  * @retval FETCH_OK               拉取并写入成功。
  * @retval FETCH_ERR_NULL_POINTER url 或 buf 为 nullptr。
  * @retval FETCH_ERR_CURL_INIT    libcurl 全局或句柄初始化失败。
@@ -37,13 +37,13 @@ typedef enum {
 FetcherStatus fetch_remote_subscription(const char *url, Buffer *buf);
 
 /**
- * @brief 从本地文件读取 sing-box 配置并追加写入缓冲区。
+ * @brief 从本地文件读取订阅配置并追加写入缓冲区。
  *
  * 以二进制只读模式（"rb"）按 4096 字节分块读取，并以追加方式写入 buf（不清空原有内容）；
  * 允许读取空文件（写入 0 字节并返回 FETCH_OK）；发生错误时会向 stderr 输出错误信息。
  *
- * @param path 本地配置文件路径（以 '\0' 结尾）。
- * @param buf  接收配置数据的目标缓冲区（需由调用方预先初始化）。
+ * @param path 本地订阅配置文件路径（以 '\0' 结尾）。
+ * @param buf  接收订阅数据的目标缓冲区（需由调用方预先初始化）。
  * @retval FETCH_OK               读取并写入成功。
  * @retval FETCH_ERR_NULL_POINTER path 或 buf 为 nullptr。
  * @retval FETCH_ERR_FILE_OPEN    打开本地文件失败。
