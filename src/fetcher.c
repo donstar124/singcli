@@ -45,7 +45,7 @@ static size_t buffer_write_callback(const char *data, const size_t size, const s
     return total_size;
 }
 
-FetcherStatus fetch_remote_sing_box_config(const char *url, Buffer *buf) {
+FetcherStatus fetch_remote_subscription(const char *url, Buffer *buf) {
     if (url == nullptr || buf == nullptr) {
         fprintf(stderr, "Invalid argument: url or buf is null.\n");
         return FETCH_ERR_NULL_POINTER;
@@ -89,7 +89,7 @@ FetcherStatus fetch_remote_sing_box_config(const char *url, Buffer *buf) {
     return status;
 }
 
-FetcherStatus fetch_local_sing_box_config(const char *path, Buffer *buf) {
+FetcherStatus fetch_local_subscription(const char *path, Buffer *buf) {
     if (path == nullptr || buf == nullptr) {
         fprintf(stderr, "Invalid argument: path or buf is null.\n");
         return FETCH_ERR_NULL_POINTER;

@@ -34,7 +34,7 @@ typedef enum {
  * @note 当前未校验 HTTP 状态码（4xx/5xx 响应体仍可能被写入并返回 FETCH_OK）。
  * @note 调用方负责在使用完毕后调用 buffer_destroy(buf) 释放缓冲区内存。
  */
-FetcherStatus fetch_remote_sing_box_config(const char *url, Buffer *buf);
+FetcherStatus fetch_remote_subscription(const char *url, Buffer *buf);
 
 /**
  * @brief 从本地文件读取 sing-box 配置并追加写入缓冲区。
@@ -52,6 +52,6 @@ FetcherStatus fetch_remote_sing_box_config(const char *url, Buffer *buf);
  * @note 写入总大小受 BUFFER_MAX_CAPACITY 限制；若中途失败，buf 中可能已保留前面分块写入的数据，不会自动回滚。
  * @note 调用方负责在使用完毕后调用 buffer_destroy(buf) 释放缓冲区内存。
  */
-FetcherStatus fetch_local_sing_box_config(const char *path, Buffer *buf);
+FetcherStatus fetch_local_subscription(const char *path, Buffer *buf);
 
 #endif //SINGCLI_FETCHER_H
