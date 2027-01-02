@@ -59,6 +59,23 @@ typedef struct {
 SingcliConfig config_init(void);
 
 /**
+ * @brief 校验缓冲区中的 singcli.json 内容是否满足语法、版本与结构规范。
+ *
+ * 解析 buf 中的 JSON（要求根节点为对象，校验 schema_version 与 subscription 各字段类型及取值），
+ * 仅执行校验而不向调用方输出结构体，也不会修改 buf 中的数据。
+ *
+ * @param buf 包含 singcli.json 内容的只读缓冲区。
+ * @retval CONFIG_OK                      语法、版本与结构校验全部通过。
+ * @retval CONFIG_ERR_NULL_POINTER        buf 为 nullptr。
+ * @retval CONFIG_ERR_EMPTY               buf 数据为空（size == 0、data 为 nullptr 或仅含空白字符）。
+ * @retval CONFIG_ERR_SYNTAX              JSON 语法错误。
+ * @retval CONFIG_ERR_INVALID_STRUCTURE   根节点非对象，或缺少必填字段 / 字段类型不匹配 / 未知订阅类型。
+ * @retval CONFIG_ERR_UNSUPPORTED_VERSION schema_version 不等于 SINGCLI_CONFIG_SCHEMA_VERSION。
+ * @retval CONFIG_ERR_OUT_OF_MEMORY       yyjson 解析过程中内存分配失败。
+ */
+ConfigStatus config_check(const Buffer *buf);
+
+/**
  * @brief 从 JSON 缓冲区反序列化加载配置到 SingcliConfig 结构体。
  *
  * 解析 buf 中的 JSON（要求根节点为对象，校验 schema_version 与 subscription 各字段类型及取值），
