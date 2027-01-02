@@ -40,32 +40,32 @@ static int set_fd_flag(const int fd, const int cmd_get, const int cmd_set, const
 }
 
 /**
- * @brief 辅助函数：使用 yyjson 解析 config 缓冲区，成功时通过 doc_out 返回文档句柄。
+ * @brief 辅助函数：使用 yyjson 解析 buf 缓冲区，成功时通过 doc_out 返回文档句柄。
  *
- * @param config  待解析的配置缓冲区。
+ * @param buf     待解析的配置缓冲区。
  * @param doc_out 接收解析后 yyjson_doc * 的输出指针（调用方负责调用 yyjson_doc_free()）。
  * @param err_out 可选错误信息输出缓冲区。
  * @return 解析状态码 SbConfigStatus。
  */
-static SbConfigStatus parse_json_doc(const Buffer *config, yyjson_doc **doc_out, Buffer *err_out) {
-    if (config == nullptr || doc_out == nullptr) {
-        append_error_message(err_out, "invalid argument: config is null");
+static SbConfigStatus parse_json_doc(const Buffer *buf, yyjson_doc **doc_out, Buffer *err_out) {
+    if (buf == nullptr || doc_out == nullptr) {
+        append_error_message(err_out, "invalid argument: buf is null");
         return SB_CFG_ERR_NULL_POINTER;
     }
 
-    if (config->data == nullptr || config->size == 0) {
+    if (buf->data == nullptr || buf->size == 0) {
         append_error_message(err_out, "empty json input");
         return SB_CFG_ERR_EMPTY;
     }
 
     // 启用 sing-box 支持的 JSONC 特性；不开启 YYJSON_READ_ALLOW_BOM（sing-box 不支持 BOM）
-    // 且不开启 YYJSON_READ_INSITU，确保不修改 config->data
+    // 且不开启 YYJSON_READ_INSITU，确保不修改 buf->data
     const yyjson_read_flag flags = YYJSON_READ_ALLOW_COMMENTS
                                    | YYJSON_READ_ALLOW_TRAILING_COMMAS;
 
     yyjson_read_err err = {0};
     // yyjson_read_opts 未设置 YYJSON_READ_INSITU 时保证只读，此处仅去除 const 以匹配其接口签名
-    yyjson_doc *doc = yyjson_read_opts((char *) config->data, config->size, flags, nullptr, &err);
+    yyjson_doc *doc = yyjson_read_opts((char *) buf->data, buf->size, flags, nullptr, &err);
     if (doc == nullptr) {
         char msg_buf[256];
         const char *detail = (err.msg != nullptr) ? err.msg : "unknown error";
@@ -100,13 +100,13 @@ SbConfigStatus sb_config_validate_syntax(const Buffer *buf, Buffer *err_out) {
     return SB_CFG_OK;
 }
 
-SbConfigStatus sb_config_cli_check(const Buffer *config, Buffer *err_out) {
-    if (config == nullptr) {
-        append_error_message(err_out, "invalid argument: config is null");
+SbConfigStatus sb_config_cli_check(const Buffer *buf, Buffer *err_out) {
+    if (buf == nullptr) {
+        append_error_message(err_out, "invalid argument: buf is null");
         return SB_CFG_ERR_NULL_POINTER;
     }
 
-    if (config->data == nullptr || config->size == 0) {
+    if (buf->data == nullptr || buf->size == 0) {
         append_error_message(err_out, "empty json input");
         return SB_CFG_ERR_EMPTY;
     }
@@ -265,10 +265,10 @@ SbConfigStatus sb_config_cli_check(const Buffer *config, Buffer *err_out) {
         // 向子进程 stdin 管道持续写入配置内容，写完后关闭写端发送 EOF
         if (stdin_idx >= 0 && (fds[stdin_idx].revents & (POLLOUT | POLLERR | POLLHUP))) {
             for (;;) {
-                const ssize_t n = write(stdin_fd, config->data + written_total, config->size - written_total);
+                const ssize_t n = write(stdin_fd, buf->data + written_total, buf->size - written_total);
                 if (n > 0) {
                     written_total += (size_t) n;
-                    if (written_total == config->size) {
+                    if (written_total == buf->size) {
                         close(stdin_fd);
                         stdin_fd = -1;
                         break;
@@ -373,16 +373,16 @@ SbConfigStatus sb_config_check(const Buffer *buf, Buffer *err_out) {
 }
 
 /**
- * @brief 辅助函数：将可变 JSON 文档序列化为 2 空格缩进的标准 JSON 并安全写回 config。
+ * @brief 辅助函数：将可变 JSON 文档序列化为 2 空格缩进的标准 JSON 并安全写回 buf。
  *
- * 先完成序列化与容量扩展再覆盖原缓冲区，确保失败时不破坏原 config 内容。
+ * 先完成序列化与容量扩展再覆盖原缓冲区，确保失败时不破坏原 buf 内容。
  *
  * @param mut_doc 待序列化的可变 JSON 文档。
- * @param config  目标输出缓冲区。
+ * @param buf     目标输出缓冲区。
  * @param err_out 可选错误信息输出缓冲区。
  * @return 写回状态码 SbConfigStatus。
  */
-static SbConfigStatus write_mut_doc_to_buffer(const yyjson_mut_doc *mut_doc, Buffer *config, Buffer *err_out) {
+static SbConfigStatus write_mut_doc_to_buffer(const yyjson_mut_doc *mut_doc, Buffer *buf, Buffer *err_out) {
     size_t out_len = 0;
     yyjson_write_err write_err = {0};
     char *json_str = yyjson_mut_write_opts(mut_doc, YYJSON_WRITE_PRETTY_TWO_SPACES, nullptr, &out_len, &write_err);
@@ -396,14 +396,14 @@ static SbConfigStatus write_mut_doc_to_buffer(const yyjson_mut_doc *mut_doc, Buf
         return SB_CFG_ERR_OUT_OF_MEMORY;
     }
 
-    // 校验输出长度上限并提前扩容，保证失败时原 config 数据不受影响
+    // 校验输出长度上限并提前扩容，保证失败时原 buf 数据不受影响
     if (out_len > BUFFER_MAX_CAPACITY) {
         free(json_str);
         append_error_message(err_out, "serialized json exceeds BUFFER_MAX_CAPACITY");
         return SB_CFG_ERR_BUFFER;
     }
 
-    const BufferStatus ext_status = buffer_extend(config, out_len);
+    const BufferStatus ext_status = buffer_extend(buf, out_len);
     if (ext_status != BUF_OK) {
         free(json_str);
         append_error_message(err_out, "failed to extend target buffer for serialized json");
@@ -411,9 +411,9 @@ static SbConfigStatus write_mut_doc_to_buffer(const yyjson_mut_doc *mut_doc, Buf
     }
 
     if (out_len > 0) {
-        memcpy(config->data, json_str, out_len);
+        memcpy(buf->data, json_str, out_len);
     }
-    config->size = out_len;
+    buf->size = out_len;
     free(json_str);
     return SB_CFG_OK;
 }
@@ -437,7 +437,7 @@ static const char *inbound_type_to_str(const InboundType type) {
     }
 }
 
-SbConfigStatus sb_config_add_system_inbound(Buffer *config, const InboundType type, const uint16_t port, Buffer *err_out) {
+SbConfigStatus sb_config_add_system_inbound(Buffer *buf, const InboundType type, const uint16_t port, Buffer *err_out) {
     const char *type_str = inbound_type_to_str(type);
     if (type_str == nullptr) {
         append_error_message(err_out, "invalid argument: unknown inbound type");
@@ -450,7 +450,7 @@ SbConfigStatus sb_config_add_system_inbound(Buffer *config, const InboundType ty
     }
 
     yyjson_doc *doc = nullptr;
-    const SbConfigStatus parse_status = parse_json_doc(config, &doc, err_out);
+    const SbConfigStatus parse_status = parse_json_doc(buf, &doc, err_out);
     if (parse_status != SB_CFG_OK) {
         return parse_status;
     }
@@ -496,14 +496,14 @@ SbConfigStatus sb_config_add_system_inbound(Buffer *config, const InboundType ty
         return SB_CFG_ERR_OUT_OF_MEMORY;
     }
 
-    const SbConfigStatus write_status = write_mut_doc_to_buffer(mut_doc, config, err_out);
+    const SbConfigStatus write_status = write_mut_doc_to_buffer(mut_doc, buf, err_out);
     yyjson_mut_doc_free(mut_doc);
     return write_status;
 }
 
-SbConfigStatus sb_config_remove_all_inbounds(Buffer *config, Buffer *err_out) {
+SbConfigStatus sb_config_remove_all_inbounds(Buffer *buf, Buffer *err_out) {
     yyjson_doc *doc = nullptr;
-    const SbConfigStatus parse_status = parse_json_doc(config, &doc, err_out);
+    const SbConfigStatus parse_status = parse_json_doc(buf, &doc, err_out);
     if (parse_status != SB_CFG_OK) {
         return parse_status;
     }
@@ -532,7 +532,7 @@ SbConfigStatus sb_config_remove_all_inbounds(Buffer *config, Buffer *err_out) {
         return SB_CFG_ERR_OUT_OF_MEMORY;
     }
 
-    const SbConfigStatus write_status = write_mut_doc_to_buffer(mut_doc, config, err_out);
+    const SbConfigStatus write_status = write_mut_doc_to_buffer(mut_doc, buf, err_out);
     yyjson_mut_doc_free(mut_doc);
     return write_status;
 }
