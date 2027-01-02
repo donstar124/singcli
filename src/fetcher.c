@@ -72,15 +72,24 @@ FetcherStatus fetch_remote_subscription(const char *url, Buffer *buf) {
     curl_easy_setopt(curl, CURLOPT_URL, url);
     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, buffer_write_callback);
     curl_easy_setopt(curl, CURLOPT_WRITEDATA, buf);
-    // 自动跟随 3xx 重定向，并限制单次请求最长耗时 10 秒以防卡死
+    // 自动跟随 3xx 重定向，拦截 >= 400 的 HTTP 错误响应，并限制单次请求最长耗时 10 秒以防卡死
     curl_easy_setopt(curl, CURLOPT_FOLLOWLOCATION, 1L);
+    curl_easy_setopt(curl, CURLOPT_FAILONERROR, 1L);
     curl_easy_setopt(curl, CURLOPT_TIMEOUT, 10L);
 
     res = curl_easy_perform(curl);
     if (res != CURLE_OK) {
-        fprintf(stderr, "Request failed, %s\n", curl_easy_strerror(res));
-        // 回调写入缓冲区失败会触发 CURLE_WRITE_ERROR，据此区分缓冲区错误与网络错误
-        status = (res == CURLE_WRITE_ERROR) ? FETCH_ERR_BUFFER : FETCH_ERR_NETWORK;
+        if (res == CURLE_HTTP_RETURNED_ERROR) {
+            long http_code = 0;
+            curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &http_code);
+            fprintf(stderr, "Request failed, HTTP status code: %ld (%s)\n",
+                    http_code, curl_easy_strerror(res));
+            status = FETCH_ERR_HTTP;
+        } else {
+            fprintf(stderr, "Request failed, %s\n", curl_easy_strerror(res));
+            // 回调写入缓冲区失败会触发 CURLE_WRITE_ERROR，据此区分缓冲区错误与网络错误
+            status = (res == CURLE_WRITE_ERROR) ? FETCH_ERR_BUFFER : FETCH_ERR_NETWORK;
+        }
     }
 
     // 无论请求成功与否，统一释放句柄与全局资源
