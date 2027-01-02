@@ -10,7 +10,7 @@ void cli_print_global_usage(FILE *out) {
             "Usage: singcli [command] [options]\n"
             "\n"
             "Commands:\n"
-            "  init    Initialize or validate singcli.json (default when no command is given)\n"
+            "  init    Initialize or validate singcli.json\n"
             "  pull    Fetch, validate, and apply a sing-box subscription config\n"
             "  help    Show help for singcli or a specific command (e.g. 'singcli help pull')\n"
             "\n"

@@ -5,7 +5,7 @@
  * @brief 执行 init 子命令：初始化或校验本机的 singcli.json 配置文件。
  *
  * 参数切片约定：argv[0] 为子命令名（如 "init"），本子命令不接受任何额外参数。
- * 允许以 argc == 0、argv == nullptr 调用（例如无参数直接启动 singcli）。
+ * 允许以 argc == 0、argv == nullptr 调用。
  *
  * 按 XDG 规范解析 singcli.json 路径并执行以下流程：
  * - 若配置文件不存在：自动创建父目录与文件，并写入一份默认初始化配置。

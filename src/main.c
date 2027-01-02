@@ -21,9 +21,10 @@ static const CliCommand COMMANDS[] = {
 };
 
 int main(int argc, char **argv) {
-    // 无参数启动时默认执行 init
+    // 无参数启动时默认打印全局用法
     if (argc < 2) {
-        return cli_init(0, nullptr) == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
+        cli_print_global_usage(stdout);
+        return EXIT_SUCCESS;
     }
 
     // 全局 -h / --help 仅打印总览用法，不接受后续子命令参数（子命令帮助统一用 'singcli help <cmd>'）
