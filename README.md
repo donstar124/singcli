@@ -45,7 +45,7 @@
 
 ## 第三方库
 
-- [yyjson](https://github.com/ibireme/yyjson):JSON 解析,源码直接内置于仓库
+- [yyjson](https://github.com/ibireme/yyjson) 0.13.0:JSON 解析,源码直接内置于仓库
 - [libcurl](https://curl.se/libcurl/):HTTP 请求,通过 CMake `find_package(CURL)` 引入
 
 ## 许可证
