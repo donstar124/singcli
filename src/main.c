@@ -1,4 +1,5 @@
 #include "cli/init.h"
+#include "cli/pull.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -14,6 +15,7 @@ typedef struct {
 
 static const CliCommand COMMANDS[] = {
     {"init", cli_init},
+    {"pull", cli_pull},
 };
 
 /**
@@ -27,6 +29,7 @@ static void print_usage(FILE *out) {
             "\n"
             "Commands:\n"
             "  init    Initialize or validate singcli.json (default when no command is given)\n"
+            "  pull    Fetch, validate, and apply a sing-box subscription config\n"
             "\n"
             "Options:\n"
             "  -h, --help    Show this help message\n");

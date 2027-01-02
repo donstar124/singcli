@@ -25,7 +25,8 @@ target_link_libraries(singcli_core PUBLIC CURL::libcurl PRIVATE yyjson)
 add_executable(singcli
         src/main.c
         src/cli/cli_internal.c
-        src/cli/init.c)
+        src/cli/init.c
+        src/cli/pull.c)
 target_link_libraries(singcli PRIVATE singcli_core)
 
 # 启用 CTest 单元测试
