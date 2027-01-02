@@ -61,6 +61,7 @@ static bool parse_pull_args(const int argc, char **argv, PullArgs *args) {
         .port = (uint16_t) CLI_PULL_DEFAULT_PORT,
     };
 
+    bool port_set = false;
     for (int i = 1; i < argc; i++) {
         const char *arg = argv[i];
         if (strcmp(arg, "-u") == 0 || strcmp(arg, "--url") == 0) {
@@ -88,11 +89,16 @@ static bool parse_pull_args(const int argc, char **argv, PullArgs *args) {
                 fprintf(stderr, "Missing value for %s.\n", arg);
                 return false;
             }
+            if (port_set) {
+                fprintf(stderr, "Duplicate option: %s.\n", arg);
+                return false;
+            }
             const char *port_str = argv[++i];
             if (!parse_port(port_str, &args->port)) {
                 fprintf(stderr, "Invalid port: %s (expected 1-65535).\n", port_str);
                 return false;
             }
+            port_set = true;
         } else {
             fprintf(stderr, "Unknown argument for pull: %s\n", arg);
             return false;
