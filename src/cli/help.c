@@ -23,10 +23,12 @@ void cli_print_init_usage(FILE *out) {
         return;
     }
     fprintf(out,
-            "Usage: singcli init\n"
+            "Usage: singcli init [-h|--help]\n"
             "\n"
             "Initialize or validate the local singcli.json configuration file.\n"
-            "This command does not accept any arguments.\n");
+            "\n"
+            "Options:\n"
+            "  -h, --help    Show this help message\n");
 }
 
 void cli_print_pull_usage(FILE *out) {

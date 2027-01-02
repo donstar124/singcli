@@ -1,4 +1,5 @@
 #include "cli/init.h"
+#include "cli/help.h"
 #include "cli_internal.h"
 #include "config/config.h"
 #include "fetcher.h"
@@ -47,9 +48,17 @@ static int write_default_config_file(const char *path) {
 }
 
 int cli_init(int argc, char **argv) {
-    (void) argv;
+    // 只要存在 -h 或 --help，无论其他参数如何，仅打印 init 帮助信息并返回 0
+    for (int i = 1; i < argc && argv != nullptr; i++) {
+        if (strcmp(argv[i], "-h") == 0 || strcmp(argv[i], "--help") == 0) {
+            cli_print_init_usage(stdout);
+            return 0;
+        }
+    }
+
     if (argc > 1) {
-        fprintf(stderr, "init does not accept any arguments.\n");
+        fprintf(stderr, "init does not accept any arguments.\n\n");
+        cli_print_init_usage(stderr);
         return 1;
     }
 
