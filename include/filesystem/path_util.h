@@ -16,6 +16,7 @@ typedef enum {
     PATH_ERR_INVALID_ARG = -6,      /**< 传入了非法的参数（如未知 PathType 或无效路径） */
     PATH_ERR_MKDIR = -7,            /**< 递归创建父目录失败 */
     PATH_ERR_CREATE_FILE = -8,      /**< 创建或打开目标文件失败 */
+    PATH_ERR_RESOLVE = -9,          /**< 解析规范绝对路径失败（如路径不存在、权限不足或符号链接成环） */
 } PathStatus;
 
 /**
@@ -63,5 +64,23 @@ PathStatus singcli_path(PathType type, char *out, size_t max_length);
  * @note 若在创建过程中中途失败，已创建的父目录不会自动回滚。
  */
 PathStatus ensure_file_exists(const char *path);
+
+/**
+ * @brief 将指定路径解析为不含符号链接与相对段（. / ..）的规范绝对路径。
+ *
+ * 内部调用 POSIX realpath() 解析 path，并将结果以 '\0' 结尾写入调用方提供的缓冲区 out；
+ * 发生错误时会向 stderr 输出错误信息。
+ *
+ * @param path       待解析的源路径（以 '\0' 结尾，必须已存在于文件系统中）。
+ * @param out        接收规范绝对路径的输出缓冲区（建议大小为 PATH_MAX）。
+ * @param max_length 输出缓冲区容量（字节数，含末尾 '\0'），必须大于 0。
+ * @retval PATH_OK                   解析成功，规范绝对路径已写入 out。
+ * @retval PATH_ERR_NULL_POINTER     path 或 out 为 nullptr。
+ * @retval PATH_ERR_INVALID_SIZE     max_length 为 0。
+ * @retval PATH_ERR_INVALID_ARG      path 为空字符串。
+ * @retval PATH_ERR_RESOLVE          realpath() 解析失败（如文件不存在、权限不足或符号链接成环）。
+ * @retval PATH_ERR_BUFFER_TOO_SMALL 输出缓冲区容量不足（含 '\0' 所需空间超过 max_length）。
+ */
+PathStatus resolve_real_path(const char *path, char *out, size_t max_length);
 
 #endif //SINGCLI_PATH_UTIL_H
