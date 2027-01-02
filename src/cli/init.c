@@ -46,7 +46,13 @@ static int write_default_config_file(const char *path) {
     return 0;
 }
 
-int cli_init(void) {
+int cli_init(int argc, char **argv) {
+    (void) argv;
+    if (argc > 1) {
+        fprintf(stderr, "init does not accept any arguments.\n");
+        return 1;
+    }
+
     char config_path[PATH_MAX];
     if (singcli_path(PATH_CONFIG_SINGCLI, config_path, sizeof(config_path)) != PATH_OK) {
         return 1;
