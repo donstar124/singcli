@@ -26,32 +26,6 @@ typedef struct {
 } PullArgs;
 
 /**
- * @brief 辅助函数：将命令行传入的代理类型字符串解析为 InboundType 枚举。
- *
- * @param str 代理类型字符串（"mixed" / "http" / "socks"）。
- * @param out 接收解析结果的输出指针。
- * @return 解析合法返回 true，否则返回 false。
- */
-static bool parse_inbound_type(const char *str, InboundType *out) {
-    if (str == nullptr || out == nullptr) {
-        return false;
-    }
-    if (strcmp(str, "mixed") == 0) {
-        *out = INBOUND_MIXED;
-        return true;
-    }
-    if (strcmp(str, "http") == 0) {
-        *out = INBOUND_HTTP;
-        return true;
-    }
-    if (strcmp(str, "socks") == 0) {
-        *out = INBOUND_SOCKS;
-        return true;
-    }
-    return false;
-}
-
-/**
  * @brief 辅助函数：严格解析 1 ~ 65535 范围内的无符号端口号。
  *
  * @param str 待解析的端口字符串。
@@ -140,7 +114,7 @@ static bool parse_pull_args(const int argc, char **argv, PullArgs *args) {
                 return false;
             }
             const char *type_str = argv[++i];
-            if (!parse_inbound_type(type_str, &args->inbound_type)) {
+            if (!inbound_type_from_str(type_str, &args->inbound_type)) {
                 fprintf(stderr, "Invalid inbound type: %s (expected mixed, http, or socks).\n", type_str);
                 return false;
             }

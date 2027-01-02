@@ -48,51 +48,6 @@ static const char *subscription_type_to_str(const SubscriptionType type) {
     }
 }
 
-/**
- * @brief 辅助函数：将 JSON 中的入站类型字符串映射为 InboundType 枚举。
- *
- * @param str 入站类型字符串（"mixed" / "http" / "socks"）。
- * @param out 接收映射结果的输出指针。
- * @return 映射成功返回 true，未知类型或空指针返回 false。
- */
-static bool inbound_type_from_str(const char *str, InboundType *out) {
-    if (str == nullptr || out == nullptr) {
-        return false;
-    }
-    if (strcmp(str, "mixed") == 0) {
-        *out = INBOUND_MIXED;
-        return true;
-    }
-    if (strcmp(str, "http") == 0) {
-        *out = INBOUND_HTTP;
-        return true;
-    }
-    if (strcmp(str, "socks") == 0) {
-        *out = INBOUND_SOCKS;
-        return true;
-    }
-    return false;
-}
-
-/**
- * @brief 辅助函数：将 InboundType 枚举映射为 JSON 中的入站类型字符串。
- *
- * @param type 入站类型枚举值。
- * @return 对应的类型字符串（"mixed" / "http" / "socks"）；非法枚举值返回 nullptr。
- */
-static const char *inbound_type_to_str(const InboundType type) {
-    switch (type) {
-        case INBOUND_MIXED:
-            return "mixed";
-        case INBOUND_HTTP:
-            return "http";
-        case INBOUND_SOCKS:
-            return "socks";
-        default:
-            return nullptr;
-    }
-}
-
 SingcliConfig config_init(void) {
     const SingcliConfig config = {
         .schema_version = SINGCLI_CONFIG_SCHEMA_VERSION,

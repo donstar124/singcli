@@ -418,13 +418,26 @@ static SbConfigStatus write_mut_doc_to_buffer(const yyjson_mut_doc *mut_doc, Buf
     return SB_CFG_OK;
 }
 
-/**
- * @brief 辅助函数：将 InboundType 枚举映射为 sing-box 配置中的协议类型字符串。
- *
- * @param type 入站协议类型枚举值。
- * @return 对应的协议名称字符串；非法枚举值返回 nullptr。
- */
-static const char *inbound_type_to_str(const InboundType type) {
+bool inbound_type_from_str(const char *str, InboundType *out) {
+    if (str == nullptr || out == nullptr) {
+        return false;
+    }
+    if (strcmp(str, "mixed") == 0) {
+        *out = INBOUND_MIXED;
+        return true;
+    }
+    if (strcmp(str, "http") == 0) {
+        *out = INBOUND_HTTP;
+        return true;
+    }
+    if (strcmp(str, "socks") == 0) {
+        *out = INBOUND_SOCKS;
+        return true;
+    }
+    return false;
+}
+
+const char *inbound_type_to_str(const InboundType type) {
     switch (type) {
         case INBOUND_MIXED:
             return "mixed";

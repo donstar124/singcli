@@ -30,6 +30,23 @@ typedef enum {
 } InboundType;
 
 /**
+ * @brief 将入站协议类型字符串解析为 InboundType 枚举值。
+ *
+ * @param str 入站类型字符串（"mixed" / "http" / "socks"）。
+ * @param out 接收解析结果的输出指针。
+ * @return 解析成功返回 true；str 或 out 为 nullptr，或为未知类型字符串时返回 false。
+ */
+bool inbound_type_from_str(const char *str, InboundType *out);
+
+/**
+ * @brief 将 InboundType 枚举值转换为对应的 sing-box 协议类型字符串。
+ *
+ * @param type 入站协议类型枚举值。
+ * @return 对应的常量字符串（"mixed" / "http" / "socks"）；非法枚举值返回 nullptr。
+ */
+const char *inbound_type_to_str(InboundType type);
+
+/**
  * @brief 调用 yyjson 对缓冲区中的 JSON 内容做轻量语法检查。
  *
  * 支持标准 JSON 以及 sing-box 支持的 JSONC 特性（注释与尾随逗号）；
