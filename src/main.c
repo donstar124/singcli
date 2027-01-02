@@ -1,7 +1,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <limits.h>
-#include "path_util.h"
+#include "filesystem/path_util.h"
 
 int main(int argc, char *argv[]) {
     char config_path[PATH_MAX];

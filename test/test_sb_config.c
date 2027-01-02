@@ -1,4 +1,4 @@
-#include "sb_config.h"
+#include "config/sb_config.h"
 #include "mem.h"
 #include "test_common.h"
 #include <stdlib.h>

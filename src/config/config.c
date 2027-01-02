@@ -1,5 +1,5 @@
-#include "config.h"
-#include "yyjson.h"
+#include "../../include/config/config.h"
+#include "vendor/yyjson.h"
 #include <stdlib.h>
 #include <string.h>
 

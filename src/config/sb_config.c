@@ -1,5 +1,5 @@
-#include "sb_config.h"
-#include "yyjson.h"
+#include "../../include/config/sb_config.h"
+#include "vendor/yyjson.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>

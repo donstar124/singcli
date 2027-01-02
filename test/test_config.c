@@ -1,4 +1,4 @@
-#include "config.h"
+#include "config/config.h"
 #include "mem.h"
 #include "test_common.h"
 #include <stdlib.h>
