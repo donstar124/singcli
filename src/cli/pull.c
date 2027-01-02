@@ -86,7 +86,7 @@ static bool parse_pull_args(const int argc, char **argv, PullArgs *args) {
     *args = (PullArgs) {
         .url = nullptr,
         .file = nullptr,
-        .port = (uint16_t) CLI_PULL_DEFAULT_PORT,
+        .port = (uint16_t) SINGCLI_DEFAULT_INBOUND_PORT,
         .inbound_type = INBOUND_MIXED,
         .inbound_type_name = "mixed",
     };
@@ -366,6 +366,8 @@ int cli_pull(int argc, char **argv) {
     cfg.subscription.type = sub_type;
     cfg.subscription.location = new_location;
     cfg.subscription.updated_at = (int64_t) time(nullptr);
+    cfg.custom.inbound_port = args.port;
+    cfg.custom.inbound_type = args.inbound_type;
 
     singcli_buf = buffer_new(256);
     if (singcli_buf.data == nullptr) {

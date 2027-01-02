@@ -1,5 +1,5 @@
 #include "cli/help.h"
-#include "cli/pull.h"
+#include "config/config.h"
 #include <string.h>
 
 void cli_print_global_usage(FILE *out) {
@@ -44,7 +44,7 @@ void cli_print_pull_usage(FILE *out) {
             "  -p, --port <port>  Local inbound port (1-65535, default: %u)\n"
             "  -t, --type <type>  Local inbound type (mixed|http|socks, default: mixed)\n"
             "  -h, --help         Show this help message\n",
-            CLI_PULL_DEFAULT_PORT);
+            SINGCLI_DEFAULT_INBOUND_PORT);
 }
 
 int cli_help(int argc, char **argv) {

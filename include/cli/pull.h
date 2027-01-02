@@ -1,16 +1,13 @@
 #ifndef SINGCLI_PULL_H
 #define SINGCLI_PULL_H
 
-/** @brief cli_pull 默认设置的本地 mixed 系统代理监听端口。 */
-#define CLI_PULL_DEFAULT_PORT 7897U
-
 /**
  * @brief 执行 pull 子命令：从远程 URL 或本地文件拉取、校验并保存 sing-box 订阅配置。
  *
  * 参数切片约定：argv[0] 为子命令名（"pull"），支持以下选项：
  * - -u, --url <url>    从远程 URL 拉取订阅配置（与 -f/--file 互斥，二选一必填）。
  * - -f, --file <path>  从本地文件路径导入订阅配置（与 -u/--url 互斥，二选一必填）。
- * - -p, --port <port>  可选，指定写入 current.json 的本地代理端口（1 ~ 65535，默认 CLI_PULL_DEFAULT_PORT）。
+ * - -p, --port <port>  可选，指定写入 current.json 的本地代理端口（1 ~ 65535，默认 SINGCLI_DEFAULT_INBOUND_PORT）。
  * - -t, --type <type>  可选，可指定本地代理端口类型为 mixed/http/socks 三种类型，不指定 -t/--type 时默认为 mixed。
  * - -h, --help         打印 pull 子命令的帮助信息，只要存在这个选项无论其他选项怎么加都会只打印帮助信息。
  *
@@ -22,7 +19,7 @@
  * 4. 拷贝一份配置到运行缓冲区，移除全部原有 inbounds 并添加监听 127.0.0.1:<port> 的 <type> 入站，
  *    随后调用 sb_config_check() 执行对运行缓冲区进行完整结构与 sing-box check 校验。
  * 5. 全部校验通过后，未修改的缓冲区内的配置落盘为 origin.json、修改过入站后的缓冲区内的配置落盘为 current.json、
- *    更新落盘 singcli.json（本地路径存入 singcli.json 前会转换为规范绝对路径）。
+ *    更新落盘 singcli.json（同步保存订阅元数据与 custom 入站配置；本地路径存入前会转换为规范绝对路径）。
  *
  * @param argc 子命令参数个数（含 argv[0]）。
  * @param argv 子命令参数数组。
