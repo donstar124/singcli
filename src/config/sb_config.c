@@ -1,4 +1,4 @@
-#include "../../include/config/sb_config.h"
+#include "config/sb_config.h"
 #include "vendor/yyjson.h"
 #include <errno.h>
 #include <fcntl.h>
