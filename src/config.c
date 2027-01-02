@@ -29,6 +29,25 @@ static bool subscription_type_from_str(const char *str, SubscriptionType *out) {
     return false;
 }
 
+/**
+ * @brief 辅助函数：将 SubscriptionType 枚举映射为 JSON 中的订阅类型字符串。
+ *
+ * @param type 订阅类型枚举值。
+ * @return 对应的类型字符串（"none" / "local" / "remote"）；非法枚举值返回 nullptr。
+ */
+static const char *subscription_type_to_str(const SubscriptionType type) {
+    switch (type) {
+        case SUB_NONE:
+            return "none";
+        case SUB_LOCAL:
+            return "local";
+        case SUB_REMOTE:
+            return "remote";
+        default:
+            return nullptr;
+    }
+}
+
 SingcliConfig config_init(void) {
     const SingcliConfig config = {
         .schema_version = SINGCLI_CONFIG_SCHEMA_VERSION,
@@ -131,5 +150,73 @@ ConfigStatus config_load(SingcliConfig *config, const Buffer *buf) {
     config->subscription.type = sub_type;
     config->subscription.location = new_location;
     config->subscription.updated_at = updated_at;
+    return CONFIG_OK;
+}
+
+ConfigStatus config_save(const SingcliConfig *config, Buffer *buf) {
+    if (config == nullptr || buf == nullptr) {
+        return CONFIG_ERR_NULL_POINTER;
+    }
+
+    if (config->schema_version != SINGCLI_CONFIG_SCHEMA_VERSION) {
+        return CONFIG_ERR_UNSUPPORTED_VERSION;
+    }
+
+    const char *type_str = subscription_type_to_str(config->subscription.type);
+    if (type_str == nullptr) {
+        return CONFIG_ERR_INVALID_ARG;
+    }
+
+    yyjson_mut_doc *mut_doc = yyjson_mut_doc_new(nullptr);
+    if (mut_doc == nullptr) {
+        return CONFIG_ERR_OUT_OF_MEMORY;
+    }
+
+    yyjson_mut_val *root = yyjson_mut_obj(mut_doc);
+    yyjson_mut_val *sub = yyjson_mut_obj(mut_doc);
+    if (root == nullptr || sub == nullptr) {
+        yyjson_mut_doc_free(mut_doc);
+        return CONFIG_ERR_OUT_OF_MEMORY;
+    }
+    yyjson_mut_doc_set_root(mut_doc, root);
+
+    // location 为 nullptr 时序列化为 JSON null，否则序列化为字符串
+    const bool loc_ok = (config->subscription.location != nullptr)
+                        ? yyjson_mut_obj_add_str(mut_doc, sub, "location", config->subscription.location)
+                        : yyjson_mut_obj_add_null(mut_doc, sub, "location");
+
+    if (!yyjson_mut_obj_add_uint(mut_doc, root, "schema_version", config->schema_version)
+        || !yyjson_mut_obj_add_str(mut_doc, sub, "type", type_str)
+        || !loc_ok
+        || !yyjson_mut_obj_add_sint(mut_doc, sub, "updated_at", config->subscription.updated_at)
+        || !yyjson_mut_obj_add_val(mut_doc, root, "subscription", sub)) {
+        yyjson_mut_doc_free(mut_doc);
+        return CONFIG_ERR_OUT_OF_MEMORY;
+    }
+
+    size_t out_len = 0;
+    char *json_str = yyjson_mut_write_opts(mut_doc, YYJSON_WRITE_PRETTY_TWO_SPACES, nullptr, &out_len, nullptr);
+    yyjson_mut_doc_free(mut_doc);
+    if (json_str == nullptr) {
+        return CONFIG_ERR_OUT_OF_MEMORY;
+    }
+
+    // 先校验长度上限并提前扩容，确保失败时原 buf 内容与 size 不变
+    if (out_len > BUFFER_MAX_CAPACITY) {
+        free(json_str);
+        return CONFIG_ERR_BUFFER;
+    }
+
+    const BufferStatus ext_status = buffer_extend(buf, out_len);
+    if (ext_status != BUF_OK) {
+        free(json_str);
+        return (ext_status == BUF_ERR_OUT_OF_MEMORY) ? CONFIG_ERR_OUT_OF_MEMORY : CONFIG_ERR_BUFFER;
+    }
+
+    if (out_len > 0) {
+        memcpy(buf->data, json_str, out_len);
+    }
+    buf->size = out_len;
+    free(json_str);
     return CONFIG_OK;
 }

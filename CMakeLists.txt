@@ -45,3 +45,8 @@ add_test(NAME test_sb_config COMMAND test_sb_config)
 add_executable(test_file_util test/test_file_util.c src/file_util.c src/mem.c)
 target_include_directories(test_file_util PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
 add_test(NAME test_file_util COMMAND test_file_util)
+
+# config 模块测试：singcli.json 配置结构初始化、序列化与反序列化校验
+add_executable(test_config test/test_config.c src/config.c src/yyjson.c src/mem.c)
+target_include_directories(test_config PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/include)
+add_test(NAME test_config COMMAND test_config)
