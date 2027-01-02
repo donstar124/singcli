@@ -1,4 +1,5 @@
 #include "cli/pull.h"
+#include "cli/help.h"
 #include "cli_internal.h"
 #include "config/config.h"
 #include "config/sb_config.h"
@@ -21,23 +22,6 @@ typedef struct {
     const char *file;
     uint16_t port;
 } PullArgs;
-
-/**
- * @brief 辅助函数：打印 pull 子命令的帮助信息。
- *
- * @param out 目标输出流（通常为 stdout 或 stderr）。
- */
-static void print_pull_usage(FILE *out) {
-    fprintf(out,
-            "Usage: singcli pull (-u|--url <url> | -f|--file <path>) [-p|--port <port>]\n"
-            "\n"
-            "Options:\n"
-            "  -u, --url <url>    Fetch subscription config from remote URL\n"
-            "  -f, --file <path>  Import subscription config from local file\n"
-            "  -p, --port <port>  Local mixed inbound port (1-65535, default: %u)\n"
-            "  -h, --help         Show this help message\n",
-            CLI_PULL_DEFAULT_PORT);
-}
 
 /**
  * @brief 辅助函数：严格解析 1 ~ 65535 范围内的无符号端口号。
@@ -179,7 +163,7 @@ int cli_pull(int argc, char **argv) {
     // 只要存在 -h 或 --help，无论其他选项如何，仅打印帮助信息并返回 0
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "-h") == 0 || strcmp(argv[i], "--help") == 0) {
-            print_pull_usage(stdout);
+            cli_print_pull_usage(stdout);
             return 0;
         }
     }
@@ -187,7 +171,7 @@ int cli_pull(int argc, char **argv) {
     PullArgs args = {0};
     if (!parse_pull_args(argc, argv, &args)) {
         fprintf(stderr, "\n");
-        print_pull_usage(stderr);
+        cli_print_pull_usage(stderr);
         return 1;
     }
 

@@ -1,3 +1,4 @@
+#include "cli/help.h"
 #include "cli/init.h"
 #include "cli/pull.h"
 #include <stdio.h>
@@ -9,31 +10,15 @@ typedef int (*CliCommandFn)(int argc, char **argv);
 
 /** @brief 子命令路由表条目。 */
 typedef struct {
-    const char *name; /**< 子命令名称或别名 */
+    const char *name; /**< 子命令名称 */
     CliCommandFn fn;  /**< 对应的子命令处理函数 */
 } CliCommand;
 
 static const CliCommand COMMANDS[] = {
     {"init", cli_init},
     {"pull", cli_pull},
+    {"help", cli_help},
 };
-
-/**
- * @brief 打印 singcli 全局使用说明。
- *
- * @param out 目标输出流（通常为 stdout 或 stderr）。
- */
-static void print_usage(FILE *out) {
-    fprintf(out,
-            "Usage: singcli [command] [options]\n"
-            "\n"
-            "Commands:\n"
-            "  init    Initialize or validate singcli.json (default when no command is given)\n"
-            "  pull    Fetch, validate, and apply a sing-box subscription config\n"
-            "\n"
-            "Options:\n"
-            "  -h, --help    Show this help message\n");
-}
 
 int main(int argc, char **argv) {
     // 无参数启动时默认执行 init
@@ -41,8 +26,15 @@ int main(int argc, char **argv) {
         return cli_init(0, nullptr) == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
     }
 
+    // 全局 -h / --help 仅打印总览用法，不接受后续子命令参数（子命令帮助统一用 'singcli help <cmd>'）
     if (strcmp(argv[1], "-h") == 0 || strcmp(argv[1], "--help") == 0) {
-        print_usage(stdout);
+        if (argc > 2) {
+            fprintf(stderr, "Unexpected argument after %s: %s (use 'singcli help %s' instead)\n\n",
+                    argv[1], argv[2], argv[2]);
+            cli_print_global_usage(stderr);
+            return EXIT_FAILURE;
+        }
+        cli_print_global_usage(stdout);
         return EXIT_SUCCESS;
     }
 
@@ -55,6 +47,6 @@ int main(int argc, char **argv) {
     }
 
     fprintf(stderr, "Unknown command: %s\n\n", argv[1]);
-    print_usage(stderr);
+    cli_print_global_usage(stderr);
     return EXIT_FAILURE;
 }
