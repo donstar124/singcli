@@ -60,8 +60,8 @@ SingcliConfig config_init(void) {
     return config;
 }
 
-ConfigStatus config_load(SingcliConfig *config, const Buffer *buf) {
-    if (config == nullptr || buf == nullptr) {
+ConfigStatus config_check(const Buffer *buf) {
+    if (buf == nullptr) {
         return CONFIG_ERR_NULL_POINTER;
     }
 
@@ -94,8 +94,7 @@ ConfigStatus config_load(SingcliConfig *config, const Buffer *buf) {
         yyjson_doc_free(doc);
         return CONFIG_ERR_INVALID_STRUCTURE;
     }
-    const uint64_t version = yyjson_get_uint(ver_val);
-    if (version != SINGCLI_CONFIG_SCHEMA_VERSION) {
+    if (yyjson_get_uint(ver_val) != SINGCLI_CONFIG_SCHEMA_VERSION) {
         yyjson_doc_free(doc);
         return CONFIG_ERR_UNSUPPORTED_VERSION;
     }
@@ -130,9 +129,34 @@ ConfigStatus config_load(SingcliConfig *config, const Buffer *buf) {
         yyjson_doc_free(doc);
         return CONFIG_ERR_INVALID_STRUCTURE;
     }
-    const int64_t updated_at = yyjson_get_sint(upd_val);
 
-    // 所有校验通过后再复制 location 字符串，确保失败时不修改原 config
+    yyjson_doc_free(doc);
+    return CONFIG_OK;
+}
+
+ConfigStatus config_load(SingcliConfig *config, const Buffer *buf) {
+    if (config == nullptr) {
+        return CONFIG_ERR_NULL_POINTER;
+    }
+
+    // 先统一由 config_check 完成全部语法、版本与字段校验
+    const ConfigStatus status = config_check(buf);
+    if (status != CONFIG_OK) {
+        return status;
+    }
+
+    yyjson_doc *doc = yyjson_read((const char *) buf->data, buf->size, 0);
+    if (doc == nullptr) {
+        return CONFIG_ERR_OUT_OF_MEMORY;
+    }
+
+    yyjson_val *root = yyjson_doc_get_root(doc);
+    yyjson_val *sub_val = yyjson_obj_get(root, "subscription");
+
+    SubscriptionType sub_type = SUB_NONE;
+    (void) subscription_type_from_str(yyjson_get_str(yyjson_obj_get(sub_val, "type")), &sub_type);
+
+    yyjson_val *loc_val = yyjson_obj_get(sub_val, "location");
     char *new_location = nullptr;
     if (yyjson_is_str(loc_val)) {
         new_location = strdup(yyjson_get_str(loc_val));
@@ -142,11 +166,13 @@ ConfigStatus config_load(SingcliConfig *config, const Buffer *buf) {
         }
     }
 
+    const uint32_t version = (uint32_t) yyjson_get_uint(yyjson_obj_get(root, "schema_version"));
+    const int64_t updated_at = yyjson_get_sint(yyjson_obj_get(sub_val, "updated_at"));
     yyjson_doc_free(doc);
 
     // 全部就绪后释放旧 location 并原子性替换结构体内容
     free(config->subscription.location);
-    config->schema_version = (uint32_t) version;
+    config->schema_version = version;
     config->subscription.type = sub_type;
     config->subscription.location = new_location;
     config->subscription.updated_at = updated_at;

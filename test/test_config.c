@@ -165,8 +165,45 @@ static void test_config_save_errors(void) {
     buffer_destroy(&buf);
 }
 
+/**
+ * @brief 测试 config_check() 的语法、版本与结构校验能力。
+ *
+ * 验证合法配置返回 CONFIG_OK，空指针、空缓冲、纯空白、语法错误、版本不匹配及各类结构错误返回对应状态码。
+ */
+static void test_config_check(void) {
+    TEST_ASSERT_EQ(config_check(nullptr), CONFIG_ERR_NULL_POINTER);
+
+    Buffer empty = buffer_new(16);
+    TEST_ASSERT_EQ(config_check(&empty), CONFIG_ERR_EMPTY);
+    buffer_destroy(&empty);
+
+    Buffer ws = make_buffer_from_str("  \t\n ");
+    TEST_ASSERT_EQ(config_check(&ws), CONFIG_ERR_EMPTY);
+    buffer_destroy(&ws);
+
+    Buffer bad_syntax = make_buffer_from_str("{invalid");
+    TEST_ASSERT_EQ(config_check(&bad_syntax), CONFIG_ERR_SYNTAX);
+    buffer_destroy(&bad_syntax);
+
+    Buffer bad_ver = make_buffer_from_str(
+        "{\"schema_version\":99,\"subscription\":{\"type\":\"none\",\"location\":null,\"updated_at\":0}}");
+    TEST_ASSERT_EQ(config_check(&bad_ver), CONFIG_ERR_UNSUPPORTED_VERSION);
+    buffer_destroy(&bad_ver);
+
+    Buffer bad_struct = make_buffer_from_str(
+        "{\"schema_version\":1,\"subscription\":{\"type\":\"unknown\",\"location\":null,\"updated_at\":0}}");
+    TEST_ASSERT_EQ(config_check(&bad_struct), CONFIG_ERR_INVALID_STRUCTURE);
+    buffer_destroy(&bad_struct);
+
+    Buffer valid = make_buffer_from_str(
+        "{\"schema_version\":1,\"subscription\":{\"type\":\"remote\",\"location\":\"https://example.com\",\"updated_at\":1767350000}}");
+    TEST_ASSERT_EQ(config_check(&valid), CONFIG_OK);
+    buffer_destroy(&valid);
+}
+
 int main(void) {
     RUN_TEST(test_config_init);
+    RUN_TEST(test_config_check);
     RUN_TEST(test_config_save_and_load_roundtrip);
     RUN_TEST(test_config_load_errors);
     RUN_TEST(test_config_save_errors);
