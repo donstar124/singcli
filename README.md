@@ -20,7 +20,7 @@
 
 ## 计划中的功能
 
-- `singcli pull <url|file>`:拉取配置,校验后保存到 `current.json`
+- `singcli pull <url|file>`:拉取配置,校验后保存到 `origin.json`
 - `singcli check`:校验当前配置(计划直接调用 `sing-box check`)
 - `singcli run`:用当前配置启动 sing-box
 - 多配置(profile)管理与切换

@@ -1,0 +1,4 @@
+#ifndef SINGCLI_INIT_H
+#define SINGCLI_INIT_H
+
+#endif //SINGCLI_INIT_H
